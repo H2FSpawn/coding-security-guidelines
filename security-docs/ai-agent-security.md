@@ -259,6 +259,10 @@ alternative. Reverting can fail silently: `git checkout -- <file>` and `git stas
 - **ALWAYS** check whether a file exists before creating it, case-insensitively: on macOS and Windows
   `SECURITY.md` and `security.md` are the **same file** — writing one overwrites the other.
   **NEVER** add paths that differ only in letter case; they also break clones on those systems.
+- **ALWAYS** check that a submodule is initialized before reading its state (`git submodule status`;
+  a leading `-` means not initialized — common in fresh clones and `git worktree` checkouts). In an
+  uninitialized submodule, `git -C <path> …` silently runs in the parent repository and reports the
+  parent's commit as if it were the submodule's.
 - **ALWAYS** confirm that a security test fails against the vulnerable version
   (`security.md` Section 3.9) — using a copy of the old code, not by editing the fix away.
 
