@@ -28,21 +28,29 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 ## 2. TLS CONFIGURATION (CWE-326, CWE-327)
 
-- **ALWAYS** use TLS 1.3 where supported — fall back to TLS 1.2 only when required.
-- **ALWAYS** enable hybrid post-quantum key exchange (`X25519MLKEM768`) where server and TLS library
-  support it, with a classical group as fallback (`cryptography-security.md` Section 4).
+- **ALWAYS** use TLS 1.3 where supported — fall back to TLS 1.2 only when required. BSI TR-02102-2
+  (2026-01) recommends TLS 1.2 only until the end of 2031 and DHE cipher suites only until 2029.
+- **ALWAYS** enable hybrid post-quantum key exchange where server and TLS library support it: the
+  BSI-intended groups `SecP256r1MLKEM768` / `SecP384r1MLKEM1024` first, `X25519MLKEM768` for browsers,
+  classical groups as fallback (`cryptography-security.md` Section 4). Classical key exchange alone is
+  recommended by BSI only until the end of 2031.
+- **ALWAYS** use certificates and signature schemes with RSA-PSS or ECDSA — BSI no longer recommends
+  the PKCS#1 v1.5 schemes `rsa_pkcs1_*` (since the end of 2025). Prefer ECDSA certificates.
+- **NEVER** accept 0-RTT (early data) for anything that changes state — it is not protected against
+  replay; BSI does not recommend sending or accepting it.
 - **NEVER** enable TLS 1.0 or TLS 1.1 — they are deprecated and cryptographically broken.
 - **NEVER** enable SSL 2.0 or SSL 3.0 — they are critically vulnerable (POODLE, DROWN).
 - **ALWAYS** use strong cipher suites — disable weak, export-grade, and NULL ciphers.
 - **ALWAYS** enable HSTS with a minimum `max-age` of 1 year, `includeSubDomains`, and `preload`.
 - **ALWAYS** automate certificate renewal — never allow certificates to expire.
 - **NEVER** use self-signed certificates in staging or production — use a trusted CA.
-- **ALWAYS** enable OCSP Stapling to reduce certificate revocation latency.
+- Enable OCSP stapling only where your CA still operates OCSP — several CAs (e.g., Let's Encrypt in
+  2025) have ended OCSP in favour of short-lived certificates and CRLs.
 
 | TLS Version | Status |
 | --- | --- |
 | TLS 1.3 | ✅ Required (preferred) |
-| TLS 1.2 | ✅ Acceptable (fallback only) |
+| TLS 1.2 | ✅ Acceptable (fallback only; BSI: until end of 2031) |
 | TLS 1.1 | ❌ Never — deprecated RFC 8996 |
 | TLS 1.0 | ❌ Never — deprecated RFC 8996 |
 | SSL 3.0 | ❌ Never — POODLE vulnerable |
@@ -50,9 +58,9 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 | Cipher Suite | Status |
 | --- | --- |
-| TLS_AES_256_GCM_SHA384 (TLS 1.3) | ✅ Required |
+| TLS_AES_256_GCM_SHA384 (TLS 1.3) | ✅ Required (BSI-listed) |
 | TLS_CHACHA20_POLY1305_SHA256 (TLS 1.3) | ✅ Acceptable — not in BSI TR-02102-2 |
-| TLS_AES_128_GCM_SHA256 (TLS 1.3) | ✅ Acceptable |
+| TLS_AES_128_GCM_SHA256 (TLS 1.3) | ✅ Required (BSI-listed) |
 | ECDHE-RSA-AES256-GCM-SHA384 (TLS 1.2) | ✅ Acceptable |
 | ECDHE-RSA-AES128-GCM-SHA256 (TLS 1.2) | ✅ Acceptable |
 | RC4, DES, 3DES, NULL, EXPORT ciphers | ❌ Never |
@@ -71,7 +79,9 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     # ssl_ciphers applies to TLS 1.2 only — TLS 1.3 suites are configured separately and are all strong
     ssl_ciphers 'ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256';
-    ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;   # hybrid post-quantum first (cryptography-security.md)
+    # hybrid post-quantum groups first: BSI-intended, then browsers' X25519MLKEM768 (cryptography-security.md)
+    ssl_ecdh_curve SecP256r1MLKEM768:X25519MLKEM768:SecP384r1MLKEM1024:prime256v1:secp384r1:X25519;
+    ssl_early_data off;   # no 0-RTT: early data can be replayed
     ssl_prefer_server_ciphers on;
     ssl_session_timeout 1d;
     ssl_session_cache shared:SSL:50m;

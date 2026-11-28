@@ -93,7 +93,8 @@ developer's own permissions. These rules always apply; details are in `security-
 
 - Approved algorithms and minimum key lengths: `security-docs/cryptography-security.md` (aligned with
   BSI TR-02102). In short: **AES-GCM** (AES-256 for long-term data), **RSA ≥ 3000 bit**, **ECC ≥ 250 bit**,
-  **SHA-256+**, **TLS 1.2+** (prefer 1.3), hybrid post-quantum key exchange where available.
+  **SHA-256+**, **TLS 1.2+** (prefer 1.3), hybrid post-quantum key exchange where available — BSI recommends
+  classical key exchange alone only until the end of 2031.
 - **NEVER** use MD5, SHA-1, DES, RC4, or ECB mode for security purposes.
 - Use cryptographically secure RNG exclusively.
 - **NEVER** implement custom cryptographic algorithms.

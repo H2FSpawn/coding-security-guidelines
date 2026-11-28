@@ -9,8 +9,9 @@ Aligned with: BSI TR-02102 · NIST FIPS 203/204/205 · IEC 62443-4-2 · CRA · O
 > It is the **single reference** for algorithms and key lengths — language files point here.
 > Key storage, rotation and secrets managers: `secrets-security.md`. Password hashing details:
 > `auth-security.md`. TLS server configuration: `network-security.md`.
-> Aligned with BSI TR-02102 (parts 1 and 2) as of the review date; check the current TR versions
-> once a year — key lengths and algorithm lists change. Last reviewed: 2026-11-28
+> Aligned with BSI TR-02102-1 and TR-02102-2, version 2026-01 (January 2026); the TR gives
+> recommendations up to the end of 2032. Check the current versions once a year — key lengths,
+> algorithm lists and deadlines change. Last reviewed: 2026-11-28
 
 ---
 
@@ -33,24 +34,23 @@ Aligned with: BSI TR-02102 · NIST FIPS 203/204/205 · IEC 62443-4-2 · CRA · O
 
 | Purpose | Use | Minimum | Never |
 | --- | --- | --- | --- |
-| Symmetric encryption | AES-GCM, AES-CCM | AES-128; **AES-256** for data that must stay confidential beyond ~2030 | DES, 3DES, RC4, Blowfish, ECB, CBC without MAC |
+| Symmetric encryption | AES-GCM, AES-CCM, AES-GCM-SIV (nonce-misuse resistant) | AES-128; **AES-256** for data that must stay confidential long-term (own recommendation, quantum margin) | DES, 3DES, RC4, Blowfish, ECB, CBC without MAC |
 | Symmetric encryption (non-BSI) | ChaCha20-Poly1305 | 256-bit key | — (sound, but not in the BSI TR-02102 list) |
 | Hashing | SHA-256, SHA-384, SHA-512, SHA3-256 and up | SHA-256 | MD5, SHA-1 |
 | Message authentication | HMAC-SHA-256 or stronger, KMAC | 128-bit key | Plain hash of key + message |
 | Password hashing | Argon2id | see `auth-security.md` | Fast hashes, unsalted hashes |
 | Key derivation (high-entropy input) | HKDF-SHA-256 or stronger | — | Truncated hashes, home-made KDFs |
-| Signatures (classical) | RSA-PSS, ECDSA, EdDSA (Ed25519) | RSA **3000 bit** (use 3072); EC **250 bit** (P-256, brainpoolP256r1) | RSA < 3000 bit, DSA, PKCS#1 v1.5 for new designs |
-| Key agreement (classical) | ECDH (P-256/P-384), X25519, DH | EC 250 bit; finite-field DH **3000 bit** | Static RSA key transport, DH < 3000 bit |
+| Signatures (classical) | RSA-PSS, ECDSA, EdDSA (Ed25519, not BSI-listed) | RSA **3000 bit** (use 3072); EC **250 bit** (P-256, brainpoolP256r1); BSI: until end of **2035**, then hybrid only | RSA < 3000 bit, DSA (BSI: until 2029), RSA PKCS#1 v1.5 signatures |
+| Key agreement (classical) | ECDH (P-256/P-384), X25519 (not BSI-listed), DH | EC 250 bit; finite-field DH **3000 bit**; BSI: **alone only until end of 2031** (very high protection needs: 2030), then hybrid only | Static RSA key transport, DH < 3000 bit |
 | Public-key encryption | RSA-OAEP | RSA 3000 bit | RSA PKCS#1 v1.5 encryption (padding oracles) |
-| Post-quantum key establishment | ML-KEM-768 / ML-KEM-1024 (FIPS 203), **hybrid** with ECDH | ML-KEM-768 | ML-KEM-512 for long-term confidentiality |
-| Post-quantum signatures | ML-DSA-65 / ML-DSA-87 (FIPS 204), SLH-DSA (FIPS 205); XMSS / LMS for firmware | ML-DSA-65 | Stateful hash-based signatures without reliable state management |
-| TLS | TLS 1.3; TLS 1.2 only with ECDHE + AEAD | TLS 1.2 | SSL, TLS 1.0, TLS 1.1, static RSA key exchange |
+| Post-quantum key establishment | ML-KEM-768 / ML-KEM-1024 (FIPS 203), **hybrid** with ECDH; FrodoKEM-976/1344, Classic McEliece as conservative options | ML-KEM-768 | ML-KEM-512 (not BSI-recommended) |
+| Post-quantum signatures | ML-DSA-65 / ML-DSA-87 (FIPS 204, "hedged" variant); SLH-DSA 192/256 parameter sets (FIPS 205, "hedged"); XMSS / LMS for firmware | ML-DSA-65 | SLH-DSA-128 sets (not BSI-recommended); stateful hash-based signatures without reliable state management |
+| TLS | TLS 1.3; TLS 1.2 only with ECDHE + AEAD (BSI: until end of **2031**; DHE suites until 2029) | TLS 1.2 | SSL, TLS 1.0, TLS 1.1, static RSA key exchange, 0-RTT data, `rsa_pkcs1_*` signature schemes |
 
 - RSA below 3000 bits is no longer covered by BSI TR-02102 — RSA-2048 keys and certificates must be
   replaced at their next rotation.
-- Ed25519 and X25519 are widely deployed and sound; check whether your compliance context accepts them
-  or requires BSI-listed curves.
-- BSI additionally lists FrodoKEM and Classic McEliece as conservative post-quantum alternatives.
+- Ed25519, X25519 and ChaCha20-Poly1305 are widely deployed and sound, but not listed in BSI TR-02102;
+  check whether your compliance context accepts them or requires BSI-listed algorithms.
 
 ---
 
@@ -58,7 +58,7 @@ Aligned with: BSI TR-02102 · NIST FIPS 203/204/205 · IEC 62443-4-2 · CRA · O
 
 - **ALWAYS** use a unique nonce per key for AES-GCM: 96-bit random nonces are fine for up to 2³²
   messages per key — beyond that, use counters or rotate the key. A repeated nonce breaks
-  confidentiality **and** integrity.
+  confidentiality **and** integrity. Where unique nonces cannot be guaranteed, use AES-GCM-SIV.
 - **ALWAYS** bind context with associated data (record ID, purpose, key version) so ciphertexts cannot
   be moved between records.
 - **ALWAYS** use RSA-PSS for signatures and RSA-OAEP for encryption.
@@ -103,12 +103,17 @@ exists ("harvest now, decrypt later"). Signatures are only at risk from that poi
 
 - **ALWAYS** start with the inventory (Section 1) and rank by **how long data must stay confidential**.
 - **ALWAYS** migrate **key establishment** first — TLS and other key exchanges protecting long-lived data.
-- **ALWAYS** use post-quantum algorithms in **hybrid** mode during the transition (classical ECDH +
-  ML-KEM), as recommended by BSI: the result stays secure as long as one of the two holds.
-- **ALWAYS** prefer protocol support (TLS 1.3 hybrid groups such as `X25519MLKEM768`) over
-  application-level constructions.
-- The EU's coordinated roadmap (2025) asks to begin the transition by the end of 2026 and to complete
-  it for high-risk use cases by the end of 2030.
+- **ALWAYS** use post-quantum algorithms in **hybrid** mode (classical ECDH + ML-KEM), as recommended
+  by BSI: the result stays secure as long as one of the two holds.
+- **ALWAYS** plan with the BSI deadlines (TR-02102-1, 2026-01):
+  - classical key agreement **alone** only until the **end of 2031** — for very high protection needs
+    until the end of 2030 (joint recommendation of BSI and European partner agencies); afterwards
+    only hybrid with a quantum-safe KEM;
+  - classical signatures expected until the **end of 2035** (EU roadmap), then hybrid only.
+- **ALWAYS** prefer protocol support over application-level constructions: in TLS 1.3, hybrid groups.
+  BSI intends to recommend `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` once their RFC is published;
+  browsers widely support `X25519MLKEM768`. Offer the BSI-intended groups first and `X25519MLKEM768`
+  for browser compatibility.
 
 ```bash
 # ✅ DO — check whether a server negotiates hybrid post-quantum key exchange (OpenSSL 3.5+)
@@ -118,14 +123,17 @@ openssl s_client -connect example.com:443 -tls1_3 -groups X25519MLKEM768 </dev/n
 ```
 
 ```nginx
-# ✅ DO — nginx built against OpenSSL 3.5+: hybrid group first, classical fallback for old clients
+# ✅ DO — nginx built against OpenSSL 3.5+: BSI-intended hybrid groups first, X25519MLKEM768 for
+#    browsers, classical groups as fallback for old clients
 ssl_protocols TLSv1.2 TLSv1.3;
-ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;
+ssl_ecdh_curve SecP256r1MLKEM768:X25519MLKEM768:SecP384r1MLKEM1024:prime256v1:secp384r1:X25519;
 ```
 
 ```python
 # ✅ DO — application-level hybrid key establishment (only where no protocol fits)
-# X25519 + ML-KEM-768; both shared secrets and the transcript go into HKDF.
+# X25519 + ML-KEM-768; both shared secrets and the transcript go into HKDF (CatKDF-style).
+# For BSI TR-02102 conformity: implement CatKDF exactly as in ETSI TS 103 744 (input formatting)
+# or KeyCombine, and use ECDH with P-256/P-384 instead of X25519.
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import mlkem, x25519
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
