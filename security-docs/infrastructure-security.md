@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when infrastructure code is in scope:
 > Terraform, Bicep, CloudFormation, Ansible, cloud console configurations (Azure / AWS / GCP),
 > network architecture, TLS/PKI, firewall rules, or cloud IAM.
-> Global security rules always apply — see `security.md`.
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-11-28
 
 ---
 
@@ -540,6 +540,54 @@ resource "azurerm_monitor_activity_log_alert" "public_storage" {
     client-secret: ${{ secrets.SP_CLIENT_SECRET }}   # long-lived — rotate risk
 ```
 
+### 11.1 Deploying over SSH / SFTP
+
+Learned while replacing a third-party SFTP deploy action on a static website: the action disabled
+host key checking, and its `put -r ./dist/*` upload had never deployed the site's `.htaccess`.
+
+- **NEVER** use `StrictHostKeyChecking=no` (or a deploy action that sets it) — a server between the
+  runner and the target goes unnoticed and receives every upload. Check third-party deploy actions
+  for this before using them.
+- **ALWAYS** pin the target's host key in the workflow (`known_hosts` line, one algorithm via
+  `HostKeyAlgorithms`) and use `StrictHostKeyChecking=yes`. Fetch the key once with `ssh-keyscan`,
+  compare its fingerprint with the provider's documentation or panel where available, and test that a
+  wrong key fails (`Host key verification failed`).
+- **ALWAYS** write the private key from the secret store to a `0600` temp file that a `trap` removes —
+  never echo it. OpenSSH needs a trailing newline after the `END` line (otherwise
+  `Load key …: error in libcrypto`); appending one with `printf '%s\n'` is harmless if it already exists.
+- **NEVER** rely on `sftp put -r dir/*`: the glob skips dotfiles, so `.htaccess` and similar files
+  never reach the server. Upload each top-level entry (`dotglob`), and check in CI that critical
+  dotfiles are part of the upload.
+- Prefer a short script in the repository over a third-party deploy action — it runs the runner's
+  maintained OpenSSH instead of a container image, and the secret only reaches code you reviewed.
+
+```bash
+# ✅ DO — deploy step script (run from the workflow with the secret in an env var)
+set -euo pipefail
+umask 077
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+printf '%s\n' "$SSH_PRIVATE_KEY" > "$work/key"     # trailing newline required by OpenSSH
+printf '%s\n' "$KNOWN_HOST" > "$work/known_hosts"  # e.g. "deploy.example.com ssh-ed25519 AAAA…"
+
+shopt -s dotglob nullglob                          # include .htaccess & co.
+for entry in dist/*; do
+  if [ -d "$entry" ]; then printf 'put -r "%s" "%s/"\n' "$entry" "$REMOTE_PATH"
+  else printf 'put "%s" "%s/"\n' "$entry" "$REMOTE_PATH"; fi
+done > "$work/batch"
+
+sftp -F /dev/null -b "$work/batch" \
+  -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile="$work/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+  -o HostKeyAlgorithms=ssh-ed25519 \
+  -o IdentitiesOnly=yes -o IdentityFile="$work/key" \
+  "$DEPLOY_USER@$DEPLOY_HOST"
+
+# ❌ DON'T — host key not checked, dotfiles silently skipped
+# sftp -o StrictHostKeyChecking=no -b <(echo "put -r ./dist/* /var/www/") user@host
+```
+
 ---
 
 ## 12. AI-ASSISTED CODE — INFRASTRUCTURE SPECIFIC
@@ -572,6 +620,7 @@ resource "azurerm_monitor_activity_log_alert" "public_storage" {
 | Create public storage buckets / blob containers | Data exposure |
 | Use TLS 1.0 / 1.1 / SSL 3.0 | Broken cryptography (POODLE, BEAST) |
 | Disable certificate validation | MitM attack (CWE-295) |
+| `StrictHostKeyChecking=no` in deploy pipelines | MitM attack, uploads go to any server (CWE-295) |
 | Store private keys on disk or in VCS | Key compromise |
 | Use non-HSM Key Vault for production CMK | Key extraction risk |
 | Disable `purge_protection` on Key Vault | Accidental / malicious key deletion |
