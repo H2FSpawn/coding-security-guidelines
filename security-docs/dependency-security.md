@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when dependency management,
 > package installation, supply chain security, or third-party library
 > usage is in scope.
-> Global security rules always apply — see `security.md`.
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-11-28
 > Applies to all package ecosystems: npm, pip, NuGet, Composer, Maven,
 > Gradle, Go modules, Cargo, and RubyGems.
 
@@ -261,12 +261,24 @@ build — but only if it also covers the packages your dependencies pull in.
 
 | Ecosystem | Cooldown mechanism |
 | --- | --- |
-| npm | `npm install --before=<date>` |
+| npm | `min-release-age=<days>` in the project `.npmrc` (tested with npm 11.11), or `npm install --before=<date>` per command — the two options are mutually exclusive |
 | pnpm | `minimumReleaseAge` setting |
 | uv | `--exclude-newer <date>` or `exclude-newer` in `pyproject.toml` |
 | pip, Poetry | No built-in cooldown — pin direct dependencies and review upload dates of every changed package in the lock-file diff |
 
 Check the current documentation of your package manager before relying on these options.
+
+```ini
+# ✅ DO — project .npmrc: cooldown for direct and transitive dependencies
+min-release-age=30
+save-exact=true
+# For a security fix younger than 30 days, override once on the command line and say why in the PR:
+#   npm install pkg@x.y.z --min-release-age=<days>
+```
+
+Prove the setting works with a negative test: `npm install <pkg>@<version newer than the cooldown>
+--dry-run` must fail with `notarget`. Older npm versions (e.g., npm 10 bundled with Node 22) ignore the
+key; `npm ci` is unaffected because it installs exactly from the lock file.
 
 ---
 
@@ -374,6 +386,11 @@ ENTRYPOINT ["/venv/bin/python3", "server.py"]
 - **ALWAYS** group patch updates to reduce PR noise — review minor and major updates individually.
 - **NEVER** ignore security update PRs — treat them with the same priority as production incidents.
 - **ALWAYS** set a maximum dependency age policy — no dependency should go unreviewed for more than 90 days.
+- **ALWAYS** check Dependabot alerts against the lock file before acting: GitHub's dependency graph can
+  lag behind the default branch and keep alerts open for versions that are no longer installed
+  (compare `gh api repos/<owner>/<repo>/dependency-graph/sbom` with `package-lock.json`). The reverse
+  also happens — run `npm audit` (or the ecosystem's scanner) as well, it can report advisories the
+  stale graph does not show.
 
 ```yaml
 # ✅ DO — Dependabot configuration (.github/dependabot.yml)
