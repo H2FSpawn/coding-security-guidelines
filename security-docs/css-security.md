@@ -6,6 +6,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when CSS or styling code is in scope.
 > Global security rules always apply — see `security.md`.
+> Astro-specific notes tested with Astro 7.4.7; sanitizer examples tested with negative cases.
+> Last reviewed: 2026-11-28
 
 ---
 
@@ -150,7 +152,7 @@ Content-Security-Policy:
   .hero { color: #003366; }
 </style>
 
-<!-- ✅ DO — nonce on <link> tag for inline stylesheet -->
+<!-- ✅ DO — nonce on a <link> stylesheet (needed only if style-src does not already allow its origin) -->
 <link rel="stylesheet" href="/styles/main.css" nonce="rAnd0mN0nc3PerRequest">
 
 <!-- ❌ DON'T — inline style without nonce (blocked by CSP) -->
@@ -161,6 +163,11 @@ Content-Security-Policy:
 <!-- ❌ DON'T — inline style attribute (requires unsafe-inline or unsafe-hashes) -->
 <div style="color: red;">...</div>
 ```
+
+**Astro:** a plain `<style>` in an `.astro` file is processed (scoped and bundled) — a `nonce` attribute
+on it is **silently dropped** (tested with Astro 7.4.7). Use `security.csp` — Astro hashes the styles it
+processes, but **not** `<style is:inline>` (tested; see `astro-security.md` Section 4) — or on on-demand
+routes `<style is:inline nonce={nonce}>`, which keeps the attribute.
 
 ```typescript
 // ✅ DO — generate nonce server-side and apply to all style tags
@@ -217,13 +224,20 @@ curl -s https://cdn.example.com/ui/v3.2.1/example-ui.min.css \
 
 ```javascript
 // ✅ DO — Vite plugin for automatic SRI generation (vite.config.ts)
-import { defineConfig }    from 'vite';
-import { VitePluginSri }   from 'vite-plugin-sri3';
+// Run the dependency checklist (ai-agent-security.md Section 7) and check that the plugin
+// supports your Vite major version before adding it.
+import { defineConfig } from 'vite';
+import { sri }          from 'vite-plugin-sri3';   // named export is `sri` (README of 2.0.0)
 
 export default defineConfig({
-  plugins: [VitePluginSri()],
+  plugins: [sri()],
 });
 ```
+
+**Astro:** Astro does not read `vite.config.ts` — a plugin there is silently ignored (tested with
+Astro 7.4.7). Add Vite plugins under `vite: { plugins: [...] }` in `astro.config.mjs`. SRI protects
+assets from **other** origins; for assets Astro serves from your own origin, `security.csp` hashes are
+the relevant control.
 
 ---
 
@@ -275,7 +289,8 @@ Tailwind's JIT compiler and CSS-in-JS libraries generate styles from class names
 - **NEVER** construct Tailwind class names via string interpolation from user input.
 - **ALWAYS** use a static lookup table to map user values to predefined class names.
 - **NEVER** pass user input directly to CSS-in-JS `css()` / `styled()` functions.
-- Use Tailwind's `safelist` for programmatically generated classes — never for user-controlled values.
+- Force-generate programmatically used classes explicitly — never for user-controlled values. Tailwind v4:
+  `@source inline(...)` in CSS; the v3 `safelist` config option is not supported in v4.
 - **NEVER** use Tailwind arbitrary values (e.g., `bg-[url(https://evil.example)]`) with user input.
 
 ```typescript
@@ -287,7 +302,9 @@ const COLOR_CLASSES: Record<string, string> = {
 };
 
 function getColorClass(userColor: string): string {
-  return COLOR_CLASSES[userColor] ?? COLOR_CLASSES['blue'];   // safe default
+  // Object.hasOwn: a plain `COLOR_CLASSES[userColor] ?? …` returns inherited members for keys
+  // such as "constructor", "__proto__" or "toString" — the fallback never applies
+  return Object.hasOwn(COLOR_CLASSES, userColor) ? COLOR_CLASSES[userColor] : COLOR_CLASSES['blue'];
 }
 
 // Usage
@@ -330,7 +347,15 @@ function buildButtonStyle(userSize: string) {
 const style = css`font-size: ${req.query.size};`;   // CSS injection
 ```
 
+```css
+/* ✅ DO — Tailwind v4: force-generate programmatic (non-user) classes in CSS */
+@import "tailwindcss";
+@source inline("bg-red-500 bg-blue-600 bg-green-500");
+/* ❌ NEVER derive these lists from user input */
+```
+
 ```javascript
+// Tailwind v3 only — v4 ignores `safelist` and no longer auto-detects tailwind.config.js
 // ✅ DO — tailwind.config.js: safelist for programmatic (non-user) classes only
 /** @type {import('tailwindcss').Config} */
 module.exports = {
@@ -503,8 +528,11 @@ a:visited {
 - **NEVER** use `@apply` with user-controlled class names in server-side CSS generation.
 - Keep Tailwind and PostCSS updated — check for CVEs in the plugin ecosystem.
 - **NEVER** use PostCSS plugins from unvetted sources — they execute at build time with full Node.js privileges.
+- Tailwind v4 is configured in CSS (`@theme`, `@plugin`, `@source`); a JavaScript config is loaded only
+  via `@config` — the same rules apply to whatever `@plugin` / `@config` reference.
 
 ```javascript
+// Tailwind v3 (in v4 load it explicitly with @config, or move the settings to CSS)
 // ✅ DO — safe tailwind.config.js (static, auditable)
 /** @type {import('tailwindcss').Config} */
 module.exports = {

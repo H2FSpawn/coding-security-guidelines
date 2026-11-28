@@ -6,6 +6,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when Astro code is in scope.
 > Global security rules always apply — see `security.md`.
+> Configuration, CSP, middleware and Zod examples tested with Astro 7.4.7 (static output; examples that
+> need an adapter were checked against the config schema only). Last reviewed: 2026-11-28
 
 ---
 
@@ -23,13 +25,16 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 ```typescript
 // ✅ DO — astro.config.mjs: SSR mode + CSRF + trusted hosts
 import { defineConfig } from 'astro/config';
+import node from '@astrojs/node';   // output: 'server' needs an adapter — the build fails without one
 
 export default defineConfig({
   output: 'server',
+  adapter: node({ mode: 'standalone' }),
   security: {
-    checkOrigin: true,          // built-in CSRF origin check (Astro 5+)
+    checkOrigin: true,          // built-in CSRF origin check (default: true)
     allowedDomains: [           // trusted host allowlist (prevents host-header injection)
-      'https://myapp.example.com',
+      // objects, not URL strings — a string fails config validation ("Expected type object")
+      { hostname: 'myapp.example.com', protocol: 'https' },
     ],
   },
 });
@@ -169,11 +174,50 @@ const config = {
 
 ## 4. CONTENT SECURITY POLICY — CSP (CWE-79 / CWE-693)
 
-- **ALWAYS** set a strict CSP header — use Astro's native CSP API (Astro 5.9+ experimental, Astro 6+ stable) or middleware.
+- **ALWAYS** set a strict CSP — use Astro's native CSP API (`security.csp`, stable in Astro 7) or middleware.
 - **NEVER** use `unsafe-inline` or `unsafe-eval` in CSP — use **nonces** or **hashes** instead.
 - Use **nonces** for SSR (per-request random value) — use **hashes** for static output.
-- Set CSP via middleware to ensure it applies to every response.
+- Set CSP via middleware only for routes rendered **on demand** — see "Static output" below.
 - Include `frame-ancestors 'none'` to prevent clickjacking.
+
+**Static output (`output: 'static'` or prerendered routes).** Middleware runs once at build time, not
+per request. Headers it sets are discarded, and a nonce it generates is written into the HTML — the
+same value for every visitor, which defeats the nonce. For static sites:
+
+- **ALWAYS** use `security.csp`: Astro hashes the scripts and styles it **processes** and writes the
+  policy as a `<meta http-equiv="content-security-policy">` tag.
+- **NEVER** rely on it for `is:inline` code: `is:inline` scripts and styles — and every `<script>` with
+  an attribute such as `type="text/javascript"`, which makes it `is:inline` implicitly — get **no hash**
+  and are blocked (tested). Remove the attribute so Astro processes the script, or add its hash via
+  `scriptDirective.hashes`. JSON-LD (`type="application/ld+json"`) is data and needs no hash.
+- **ALWAYS** check the built HTML: Astro can place the `<meta>` tag after inline scripts in `<head>`,
+  and a `<meta>` CSP applies only to markup after it — such scripts run unchecked.
+- **ALWAYS** send `frame-ancestors`, `X-Frame-Options`, HSTS and the other headers from the web server
+  or CDN — a `<meta>` CSP cannot carry `frame-ancestors` (`html-security.md` Section 14).
+- **ALWAYS** verify the headers on the **live** site (`curl -sI https://…`) — server or proxy
+  configuration can silently drop them.
+- **NEVER** use `style="…"` attributes on such pages — they are not hashed and are blocked.
+
+```javascript
+// ✅ DO — astro.config.mjs: hash-based CSP for static output
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({
+  security: {
+    csp: {
+      directives: [
+        "default-src 'self'",
+        "img-src 'self' data:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ],
+      // script-src / style-src are rejected here — use scriptDirective / styleDirective
+      // external script origins, if any: scriptDirective: { resources: ["'self'", 'https://widget.example.com'] }
+    },
+  },
+});
+```
 
 ```typescript
 // ✅ DO — CSP via middleware (src/middleware.ts)
@@ -229,14 +273,16 @@ response.headers.set('Content-Security-Policy', "default-src *; script-src 'unsa
 const nonce = Astro.locals.cspNonce;
 ---
 
-<!-- ✅ DO — nonce on inline scripts -->
+<!-- ✅ DO — nonce on inline scripts (on-demand routes only; any attribute besides src makes
+     the script is:inline, so Astro does not bundle it and keeps the nonce) -->
 <script nonce={nonce}>
   console.log('trusted inline script');
 </script>
 
-<!-- ❌ DON'T — inline script without nonce (blocked by CSP) -->
+<!-- Note: a plain <script> is processed by Astro and emitted as a module script. With a nonce
+     policy from middleware it carries no nonce and is blocked; with security.csp Astro hashes it. -->
 <script>
-  console.log('no nonce — blocked by CSP');
+  console.log('bundled by Astro');
 </script>
 ```
 
@@ -412,8 +458,8 @@ export const PUT: APIRoute = async ({ request }) => {
 
 ```typescript
 // ✅ DO — Astro Action with Zod schema (src/actions/index.ts)
-import { defineAction } from 'astro:actions';
-import { z }            from 'astro:schema';
+import { defineAction, ActionError } from 'astro:actions';
+import { z }                         from 'astro/zod';   // 'astro:schema' is deprecated, removed in Astro 8
 
 export const server = {
   createPost: defineAction({
@@ -693,9 +739,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
   const limit = getRateLimit(pathname);
 
-  if (limit) {
+  // clientAddress throws on prerendered routes (PrerenderClientAddressNotAvailable) — it never
+  // returns undefined, so a `?? 'unknown'` fallback does not help
+  if (limit && !context.isPrerendered) {
     // Use IP + path as key (consider X-Forwarded-For only if behind trusted proxy)
-    const ip  = context.clientAddress ?? 'unknown';
+    const ip  = context.clientAddress;
     const key = `${ip}:${pathname}`;
     const now = Date.now();
 
