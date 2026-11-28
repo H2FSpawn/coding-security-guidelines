@@ -165,9 +165,9 @@ Content-Security-Policy:
 ```
 
 **Astro:** a plain `<style>` in an `.astro` file is processed (scoped and bundled) — a `nonce` attribute
-on it is **silently dropped** (tested with Astro 7.4.7). Use `security.csp` (Astro hashes all styles it
-renders, see `astro-security.md` Section 4), or on on-demand routes `<style is:inline nonce={nonce}>`,
-which keeps the attribute.
+on it is **silently dropped** (tested with Astro 7.4.7). Use `security.csp` — Astro hashes the styles it
+processes, but **not** `<style is:inline>` (tested; see `astro-security.md` Section 4) — or on on-demand
+routes `<style is:inline nonce={nonce}>`, which keeps the attribute.
 
 ```typescript
 // ✅ DO — generate nonce server-side and apply to all style tags

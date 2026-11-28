@@ -184,8 +184,14 @@ const config = {
 per request. Headers it sets are discarded, and a nonce it generates is written into the HTML — the
 same value for every visitor, which defeats the nonce. For static sites:
 
-- **ALWAYS** use `security.csp`: Astro hashes every script and style it renders, including
-  `is:inline` ones, and writes the policy as a `<meta http-equiv="content-security-policy">` tag.
+- **ALWAYS** use `security.csp`: Astro hashes the scripts and styles it **processes** and writes the
+  policy as a `<meta http-equiv="content-security-policy">` tag.
+- **NEVER** rely on it for `is:inline` code: `is:inline` scripts and styles — and every `<script>` with
+  an attribute such as `type="text/javascript"`, which makes it `is:inline` implicitly — get **no hash**
+  and are blocked (tested). Remove the attribute so Astro processes the script, or add its hash via
+  `scriptDirective.hashes`. JSON-LD (`type="application/ld+json"`) is data and needs no hash.
+- **ALWAYS** check the built HTML: Astro can place the `<meta>` tag after inline scripts in `<head>`,
+  and a `<meta>` CSP applies only to markup after it — such scripts run unchecked.
 - **ALWAYS** send `frame-ancestors`, `X-Frame-Options`, HSTS and the other headers from the web server
   or CDN — a `<meta>` CSP cannot carry `frame-ancestors` (`html-security.md` Section 14).
 - **ALWAYS** verify the headers on the **live** site (`curl -sI https://…`) — server or proxy
