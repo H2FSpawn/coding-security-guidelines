@@ -1,0 +1,25 @@
+# Lints every Markdown file with the repository configuration (.markdownlint.jsonc).
+# Actions are pinned to full commit SHAs (dependency-security.md Section 4); Dependabot updates them.
+name: Markdown lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  markdownlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DavidAnson/markdownlint-cli2-action@696eb3f2509270d7b882d2aa68347bc676e7af34  # v25.0.0
+        with:
+          globs: |
+            **/*.md
+            .github/*.md

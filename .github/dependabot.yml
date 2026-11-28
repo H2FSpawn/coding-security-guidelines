@@ -1,0 +1,10 @@
+# Keeps the SHA-pinned GitHub Actions up to date, with a release cooldown
+# (dependency-security.md Section 4.2).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 30

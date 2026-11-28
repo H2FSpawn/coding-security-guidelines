@@ -1,0 +1,558 @@
+# TLS, Firewall & Network Segmentation Security Rules
+
+Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
+
+---
+
+> This file is loaded by `security.md` when network configuration, TLS,
+> firewall rules, network segmentation, or infrastructure code is in scope.
+> Global security rules always apply — see `security.md`.
+> Applies to all environments: AWS, Azure, GCP, on-premise, Kubernetes,
+> and hybrid deployments.
+
+---
+
+## 1. GENERAL RULES
+
+- **NEVER** transmit sensitive data over unencrypted channels — CWE-319.
+- **ALWAYS** enforce TLS 1.2 as the absolute minimum — prefer TLS 1.3 exclusively.
+- **NEVER** disable certificate validation in any environment — CWE-295.
+- **ALWAYS** apply network segmentation — never place all services in a flat network.
+- **NEVER** expose internal services directly to the public internet without a gateway or proxy.
+- **ALWAYS** follow a default-deny firewall policy — explicitly allow only required traffic.
+- **NEVER** use unencrypted protocols: HTTP, FTP, Telnet, SMTP without STARTTLS, SNMPv1/v2.
+- **ALWAYS** enforce mutual TLS (mTLS) for service-to-service communication in production.
+- Run **automated network scanning** (e.g., Nmap, Trivy, AWS Security Hub) in the CI/CD pipeline.
+
+---
+
+## 2. TLS CONFIGURATION (CWE-326, CWE-327)
+
+- **ALWAYS** use TLS 1.3 where supported — fall back to TLS 1.2 only when required.
+- **ALWAYS** enable hybrid post-quantum key exchange (`X25519MLKEM768`) where server and TLS library
+  support it, with a classical group as fallback (`cryptography-security.md` Section 4).
+- **NEVER** enable TLS 1.0 or TLS 1.1 — they are deprecated and cryptographically broken.
+- **NEVER** enable SSL 2.0 or SSL 3.0 — they are critically vulnerable (POODLE, DROWN).
+- **ALWAYS** use strong cipher suites — disable weak, export-grade, and NULL ciphers.
+- **ALWAYS** enable HSTS with a minimum `max-age` of 1 year, `includeSubDomains`, and `preload`.
+- **ALWAYS** automate certificate renewal — never allow certificates to expire.
+- **NEVER** use self-signed certificates in staging or production — use a trusted CA.
+- **ALWAYS** enable OCSP Stapling to reduce certificate revocation latency.
+
+| TLS Version | Status |
+| --- | --- |
+| TLS 1.3 | ✅ Required (preferred) |
+| TLS 1.2 | ✅ Acceptable (fallback only) |
+| TLS 1.1 | ❌ Never — deprecated RFC 8996 |
+| TLS 1.0 | ❌ Never — deprecated RFC 8996 |
+| SSL 3.0 | ❌ Never — POODLE vulnerable |
+| SSL 2.0 | ❌ Never — critically broken |
+
+| Cipher Suite | Status |
+| --- | --- |
+| TLS_AES_256_GCM_SHA384 (TLS 1.3) | ✅ Required |
+| TLS_CHACHA20_POLY1305_SHA256 (TLS 1.3) | ✅ Acceptable — not in BSI TR-02102-2 |
+| TLS_AES_128_GCM_SHA256 (TLS 1.3) | ✅ Acceptable |
+| ECDHE-RSA-AES256-GCM-SHA384 (TLS 1.2) | ✅ Acceptable |
+| ECDHE-RSA-AES128-GCM-SHA256 (TLS 1.2) | ✅ Acceptable |
+| RC4, DES, 3DES, NULL, EXPORT ciphers | ❌ Never |
+| RSA key exchange (no forward secrecy) | ❌ Never |
+
+```nginx
+# ✅ DO — Nginx: TLS 1.3 + 1.2 only, strong ciphers, HSTS, OCSP
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+
+    ssl_certificate     /etc/ssl/certs/example.com.pem;
+    ssl_certificate_key /etc/ssl/private/example.com.key;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    # ssl_ciphers applies to TLS 1.2 only — TLS 1.3 suites are configured separately and are all strong
+    ssl_ciphers 'ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256';
+    ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;   # hybrid post-quantum first (cryptography-security.md)
+    ssl_prefer_server_ciphers on;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:SSL:50m;
+    ssl_session_tickets off;
+
+    # OCSP stapling only if your CA still runs OCSP (Let's Encrypt ended OCSP in 2025);
+    # it then needs a resolver — prefer your own over public third-party DNS.
+
+    # HSTS — 1 year, includeSubDomains, preload
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    return 301 https://$host$request_uri;
+}
+
+# ❌ DON'T
+ssl_protocols TLSv1 TLSv1.1 TLSv1.2;  # TLS 1.0/1.1 enabled
+ssl_ciphers ALL;                         # all ciphers including broken ones
+```
+
+```apache
+# ✅ DO — Apache: TLS hardening
+SSLEngine on
+SSLProtocol -all +TLSv1.2 +TLSv1.3
+# applies to TLS 1.2 only; TLS 1.3 suites would be set with "SSLCipherSuite TLSv1.3 …" (defaults are strong)
+SSLCipherSuite ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256
+SSLHonorCipherOrder on
+SSLSessionTickets off
+# SSLUseStapling only if your CA still operates OCSP
+Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+
+# ❌ DON'T
+SSLProtocol all          # enables SSLv3, TLS 1.0, TLS 1.1
+SSLCipherSuite DEFAULT   # includes weak ciphers
+```
+
+```python
+# ✅ DO — Python: enforce TLS with certificate validation
+import ssl
+import urllib.request
+
+context = ssl.create_default_context()
+context.minimum_version = ssl.TLSVersion.TLSv1_2
+context.verify_mode = ssl.CERT_REQUIRED
+context.check_hostname = True
+
+with urllib.request.urlopen("https://api.example.com", context=context) as response:
+    data = response.read()
+
+# ✅ DO — requests library: always verify certificates
+import requests
+response = requests.get("https://api.example.com", verify=True, timeout=10)
+
+# ❌ DON'T
+response = requests.get("https://api.example.com", verify=False)  # disables cert validation
+context.check_hostname = False
+context.verify_mode = ssl.CERT_NONE
+```
+
+```javascript
+// ✅ DO — Node.js: enforce TLS with certificate validation
+import https from "https";
+import tls from "tls";
+
+const options = {
+  hostname: "api.example.com",
+  port: 443,
+  path: "/endpoint",
+  method: "GET",
+  minVersion: "TLSv1.2",
+  rejectUnauthorized: true,  // always true
+};
+
+const req = https.request(options, (res) => { /* … */ });
+
+// ❌ DON'T
+const options = {
+  rejectUnauthorized: false,  // disables certificate validation — CWE-295
+};
+
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";  // disables globally — never use
+```
+
+```csharp
+// ✅ DO — .NET: enforce TLS 1.2+ with certificate validation
+using System.Net.Http;
+using System.Net.Security;
+using System.Security.Authentication;
+
+var handler = new HttpClientHandler
+{
+    SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+    ServerCertificateCustomValidationCallback = null,  // use default validation
+};
+var client = new HttpClient(handler);
+
+// ❌ DON'T
+var handler = new HttpClientHandler
+{
+    ServerCertificateCustomValidationCallback = (_, _, _, _) => true,  // bypasses validation
+    SslProtocols = SslProtocols.Ssl3 | SslProtocols.Tls,              // broken protocols
+};
+```
+
+---
+
+## 3. CERTIFICATE MANAGEMENT
+
+- **ALWAYS** automate certificate issuance and renewal — use cert-manager (Kubernetes), ACM (AWS), or Let's Encrypt with auto-renewal.
+- **NEVER** use wildcard certificates for internal service-to-service communication — use per-service certificates.
+- **ALWAYS** monitor certificate expiry — alert at 30 days, 14 days, and 7 days before expiry.
+- **ALWAYS** use a minimum RSA key size of 3072 bits (BSI TR-02102: ≥ 3000) — prefer ECDSA P-256 / P-384
+  certificates. Replace RSA-2048 certificates at their next renewal.
+- **NEVER** reuse private keys across services or environments.
+- **ALWAYS** store private keys in a secrets manager or HSM — never on disk unencrypted.
+- **ALWAYS** implement Certificate Transparency (CT) log monitoring.
+
+```yaml
+# ✅ DO — Kubernetes: cert-manager with Let's Encrypt (ACME)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: api-tls
+  namespace: production
+spec:
+  secretName: api-tls-secret
+  duration: 2160h    # 90 days
+  renewBefore: 720h  # renew 30 days before expiry
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - api.example.com
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: security@example.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-key
+    solvers:
+      - http01:
+          ingress:
+            class: nginx
+
+# ❌ DON'T — self-signed certificate in production
+apiVersion: v1
+kind: Secret
+metadata:
+  name: api-tls-secret
+type: kubernetes.io/tls
+data:
+  tls.crt: <self-signed-base64>
+  tls.key: <private-key-base64>
+```
+
+---
+
+## 4. MUTUAL TLS (mTLS) — SERVICE-TO-SERVICE
+
+- **ALWAYS** enforce mTLS for all service-to-service communication in production.
+- **NEVER** rely on network-level trust alone for internal service authentication.
+- **ALWAYS** use a service mesh (Istio, Linkerd) or explicit mTLS configuration for microservices.
+- **ALWAYS** rotate service certificates automatically — use short-lived certificates (24–72 hours).
+- **NEVER** disable mTLS for "internal" services — insider threats and lateral movement are real risks.
+
+```yaml
+# ✅ DO — Istio: enforce strict mTLS across the entire mesh
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: production
+spec:
+  mtls:
+    mode: STRICT  # STRICT — never PERMISSIVE in production
+
+# ❌ DON'T
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: production
+spec:
+  mtls:
+    mode: PERMISSIVE  # allows plaintext — never in production
+```
+
+```python
+# ✅ DO — Python gRPC: mTLS client + server
+import grpc
+
+# Server
+server_credentials = grpc.ssl_server_credentials(
+    [(open("server.key", "rb").read(), open("server.crt", "rb").read())],
+    root_certificates=open("ca.crt", "rb").read(),
+    require_client_auth=True,  # enforce mTLS
+)
+server.add_secure_port("[::]:50051", server_credentials)
+
+# Client
+channel_credentials = grpc.ssl_channel_credentials(
+    root_certificates=open("ca.crt", "rb").read(),
+    private_key=open("client.key", "rb").read(),
+    certificate_chain=open("client.crt", "rb").read(),
+)
+channel = grpc.secure_channel("service:50051", channel_credentials)
+
+# ❌ DON'T
+server.add_insecure_port("[::]:50051")
+channel = grpc.insecure_channel("service:50051")
+```
+
+---
+
+## 5. FIREWALL RULES & DEFAULT-DENY POLICY
+
+- **ALWAYS** apply a default-deny policy — block all traffic and explicitly allow only what is required.
+- **NEVER** use `0.0.0.0/0` as a source for inbound rules on sensitive ports.
+- **NEVER** expose management ports (SSH: 22, RDP: 3389, database ports) to the public internet.
+- **ALWAYS** restrict database access to the application subnet only — never expose databases publicly.
+- **ALWAYS** use separate security groups / NSGs per service tier (web, app, database).
+- **NEVER** use a single security group for all services.
+- **ALWAYS** audit firewall rules regularly and remove unused rules.
+
+| Port / Service | Allowed Source | Notes |
+| --- | --- | --- |
+| 443 (HTTPS) | `0.0.0.0/0` | Public-facing only via load balancer |
+| 80 (HTTP) | `0.0.0.0/0` | Redirect to HTTPS only — block all other traffic |
+| 22 (SSH) | Bastion host IP only | Never `0.0.0.0/0` |
+| 3389 (RDP) | Bastion host IP only | Never `0.0.0.0/0` |
+| 5432 / 3306 / 1433 (DB) | App subnet CIDR only | Never public |
+| 6379 (Redis) | App subnet CIDR only | Never public |
+| 9200 (Elasticsearch) | App subnet CIDR only | Never public |
+| 2379 / 2380 (etcd) | Control plane only | Never public |
+
+```hcl
+# ✅ DO — Terraform: AWS Security Group — default deny, explicit allow
+resource "aws_security_group" "app" {
+  name        = "app-sg"
+  description = "Application tier security group"
+  vpc_id      = var.vpc_id
+
+  ingress {
+    description     = "HTTPS from load balancer only"
+    from_port       = 443
+    to_port         = 443
+    protocol        = "tcp"
+    security_groups = [aws_security_group.alb.id]  # only from ALB
+  }
+
+  egress {
+    description = "Allow outbound to DB subnet only"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = [var.db_subnet_cidr]
+  }
+
+  # No default egress 0.0.0.0/0 — explicit only
+}
+
+# ❌ DON'T — open ingress from anywhere
+resource "aws_security_group_rule" "allow_all" {
+  type        = "ingress"
+  from_port   = 0
+  to_port     = 65535
+  protocol    = "-1"
+  cidr_blocks = ["0.0.0.0/0"]  # all ports from anywhere
+  security_group_id = aws_security_group.app.id
+}
+```
+
+```yaml
+# ✅ DO — Kubernetes: NetworkPolicy — default deny all, explicit allow
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: production
+spec:
+  podSelector: {}  # applies to all pods
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-to-db
+  namespace: production
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-server
+      ports:
+        - protocol: TCP
+          port: 5432
+
+# ❌ DON'T — no NetworkPolicy = all pods can communicate with all pods
+```
+
+---
+
+## 6. NETWORK SEGMENTATION
+
+- **ALWAYS** segment networks into tiers: DMZ, application, database, management.
+- **NEVER** place databases or internal services in the same subnet as public-facing services.
+- **ALWAYS** use private subnets for application and database tiers — no public IP addresses.
+- **ALWAYS** route outbound internet traffic through a NAT Gateway — never assign public IPs to app/DB instances.
+- **ALWAYS** use VPC peering or Private Link for cross-account/cross-service communication — never route through the public internet.
+- **NEVER** allow unrestricted lateral movement between services within the same network tier.
+
+```hcl
+# ✅ DO — Terraform: VPC with public, private app, and private DB subnets
+resource "aws_vpc" "main" {
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_hostnames = true
+}
+
+resource "aws_subnet" "public" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = "10.0.1.0/24"
+  map_public_ip_on_launch = false  # never auto-assign public IPs
+}
+
+resource "aws_subnet" "private_app" {
+  vpc_id     = aws_vpc.main.id
+  cidr_block = "10.0.2.0/24"
+}
+
+resource "aws_subnet" "private_db" {
+  vpc_id     = aws_vpc.main.id
+  cidr_block = "10.0.3.0/24"
+}
+
+# NAT Gateway for outbound internet from private subnets
+resource "aws_nat_gateway" "main" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public.id
+}
+
+# ❌ DON'T — single flat subnet for everything
+resource "aws_subnet" "everything" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = "10.0.0.0/16"
+  map_public_ip_on_launch = true  # all instances get public IPs
+}
+```
+
+---
+
+## 7. DNS SECURITY
+
+- **ALWAYS** enable DNSSEC on all public-facing domains.
+- **NEVER** use public DNS resolvers for internal service discovery — use private DNS zones.
+- **ALWAYS** implement DNS-over-HTTPS (DoH) or DNS-over-TLS (DoT) for internal resolvers.
+- **ALWAYS** monitor for DNS hijacking and unauthorized zone transfers.
+- **NEVER** allow zone transfers (`AXFR`) to unauthorized hosts.
+- **ALWAYS** set short TTLs on records that may need rapid failover.
+
+```hcl
+# ✅ DO — Terraform: AWS Route53 private hosted zone for internal services
+resource "aws_route53_zone" "internal" {
+  name = "internal.example.com"
+
+  vpc {
+    vpc_id = aws_vpc.main.id
+  }
+  # private = true by default when vpc block is present
+}
+
+resource "aws_route53_record" "db" {
+  zone_id = aws_route53_zone.internal.zone_id
+  name    = "db.internal.example.com"
+  type    = "A"
+  ttl     = 60
+  records = [aws_instance.db.private_ip]
+}
+
+# ❌ DON'T — using public DNS for internal service discovery
+resource "aws_route53_record" "db_public" {
+  zone_id = aws_route53_zone.public.zone_id
+  name    = "db.example.com"
+  type    = "A"
+  ttl     = 300
+  records = [aws_instance.db.public_ip]  # DB exposed via public DNS
+}
+```
+
+---
+
+## 8. SECURE INFRASTRUCTURE AS CODE (IaC)
+
+- **ALWAYS** scan IaC templates for misconfigurations before deployment — use Checkov, tfsec, or KICS.
+- **NEVER** hardcode IP addresses, secrets, or credentials in IaC files — use variables and secrets managers.
+- **ALWAYS** enforce least privilege in IAM roles and policies defined in IaC.
+- **ALWAYS** enable versioning and state locking on Terraform state files.
+- **NEVER** store Terraform state files locally or in unencrypted storage.
+- **ALWAYS** use remote state with encryption (e.g., S3 + KMS + DynamoDB lock).
+
+```hcl
+# ✅ DO — Terraform: encrypted remote state with locking
+terraform {
+  backend "s3" {
+    bucket         = "mycompany-terraform-state"
+    key            = "production/network/terraform.tfstate"
+    region         = "eu-central-1"
+    encrypt        = true
+    kms_key_id     = "arn:aws:kms:eu-central-1:123456789:key/abc-123"
+    dynamodb_table = "terraform-state-lock"
+  }
+}
+
+# ❌ DON'T — local state, no encryption, no locking
+terraform {
+  backend "local" {
+    path = "terraform.tfstate"
+  }
+}
+```
+
+```bash
+# ✅ DO — scan IaC before deployment in CI/CD
+checkov -d . --framework terraform --soft-fail-on MEDIUM
+trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
+```
+
+---
+
+## 9. AI-ASSISTED CODE — NETWORK SPECIFIC
+
+- AI frequently suggests `verify=False` or `rejectUnauthorized: false` for "quick fixes" — **never** disable certificate validation.
+- AI may suggest `0.0.0.0/0` ingress rules for simplicity — **always** restrict to the minimum required source.
+- AI may generate flat network configurations — **always** enforce subnet segmentation per tier.
+- AI may omit NetworkPolicy in Kubernetes manifests — **always** add default-deny NetworkPolicies.
+- AI may suggest `ssl_protocols all` in Nginx configs — **always** restrict to TLS 1.2 and TLS 1.3 only.
+- AI may suggest `PERMISSIVE` mTLS mode in Istio — **always** use `STRICT` in production.
+- AI may omit HSTS headers — **always** add `Strict-Transport-Security` with preload.
+- Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
+  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+
+---
+
+## 10. ABSOLUTE DON'TS — NETWORK SECURITY
+
+| ❌ Never Use | Reason |
+| --- | --- |
+| TLS 1.0 / TLS 1.1 / SSL 3.0 / SSL 2.0 | Cryptographically broken — deprecated RFC 8996 |
+| `verify=False` / `rejectUnauthorized: false` | Disables certificate validation (CWE-295) |
+| Self-signed certificates in staging/production | No chain of trust — undetectable MITM |
+| Wildcard firewall rules `0.0.0.0/0` on sensitive ports | Unrestricted access to internal services |
+| Database ports exposed to the public internet | Direct database compromise |
+| SSH / RDP exposed to `0.0.0.0/0` | Brute force and unauthorized access |
+| Flat network — no subnet segmentation | Unrestricted lateral movement |
+| No default-deny NetworkPolicy in Kubernetes | All pods can reach all pods |
+| Plaintext protocols (HTTP, FTP, Telnet) | Credential and data interception (CWE-319) |
+| mTLS `PERMISSIVE` mode in production | Allows unencrypted service-to-service traffic |
+| Public IPs on database or application instances | Direct internet exposure of internal services |
+| Unencrypted Terraform state | Secrets and infrastructure details exposed |
+| Hardcoded IPs or secrets in IaC | Credential exposure in version control |
+| No certificate expiry monitoring | Unexpected outages and trust failures |
+| DNS zone transfers to unauthorized hosts | Full DNS zone enumeration |
+| No DNSSEC on public domains | DNS spoofing and hijacking |
+
+---
+
+*Maintained by: H2FSpawn*
+*Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25*

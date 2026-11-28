@@ -1,0 +1,298 @@
+# Home Assistant & Home Automation Security Rules
+
+Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · GDPR
+
+---
+
+> This file is loaded by `security.md` when Home Assistant configuration (`configuration.yaml`,
+> automations, scripts, dashboards, `secrets.yaml`), add-ons, HACS or custom integrations, MQTT,
+> or other home automation and IoT setups are in scope.
+> Global security rules always apply — see `security.md`. YAML rules: `yaml-security.md`;
+> custom integration code: `python-security.md`.
+> Configuration keys were checked against the Home Assistant source code; re-check them after
+> major releases. Last reviewed: 2026-11-28
+
+---
+
+## 1. GENERAL RULES
+
+- A home automation hub controls **physical things** — locks, heating, alarms, cameras — and knows
+  who is at home. Treat it as a security-critical system, not as a gadget.
+- **NEVER** expose the Home Assistant port (8123) directly to the internet — use a VPN or an
+  authenticated tunnel / reverse proxy (Section 3).
+- **ALWAYS** enable multi-factor authentication for every account with access from outside the home.
+- **ALWAYS** keep secrets out of configuration files that are shared, synced or committed (Section 2).
+- **ALWAYS** treat custom integrations, add-ons and HACS repositories as third-party code with full
+  access to the system (Section 7).
+- **ALWAYS** treat data from webhooks, MQTT, cloud APIs and devices as untrusted input (Sections 5–6).
+
+---
+
+## 2. SECRETS & TOKENS
+
+- **ALWAYS** reference credentials with `!secret` and keep the values in `secrets.yaml`.
+- **NEVER** commit `secrets.yaml`, `.storage/`, backups or local device keys (keys for local control of cloud devices) to Git —
+  add them to `.gitignore` before the first commit.
+- **ALWAYS** treat long-lived access tokens as full credentials of the user that created them:
+  create them on a **dedicated non-admin user** per consumer (wall display, script, external service).
+- **NEVER** put tokens into URLs, dashboard cards, automation text or chat messages.
+- **ALWAYS** revoke tokens that are no longer used, and immediately when a device holding one is lost.
+- **ALWAYS** rotate device-level keys and cloud credentials after they were exposed.
+
+```yaml
+# ✅ DO — configuration.yaml references secrets
+rest_command:
+  notify_backend:
+    url: https://backend.home.example/api/notify
+    method: post
+    headers:
+      authorization: !secret backend_auth_header   # "Bearer …" kept in secrets.yaml
+    payload: '{"message": "{{ message }}"}'
+```
+
+```gitignore
+# ✅ DO — .gitignore for a versioned Home Assistant configuration
+secrets.yaml
+.storage/
+backups/
+*.db
+*.db-*
+*.log
+.cloud/
+```
+
+```yaml
+# ❌ DON'T — secret value in a committed file
+rest_command:
+  notify_backend:
+    url: https://backend.home.example/api/notify
+    headers:
+      authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.hardcoded"
+```
+
+---
+
+## 3. REMOTE ACCESS & REVERSE PROXY
+
+- **ALWAYS** reach Home Assistant from outside through a VPN (e.g., WireGuard) or an authenticated
+  tunnel / reverse proxy with TLS — never by forwarding port 8123.
+- Behind a reverse proxy, **ALWAYS** list only the proxy's exact addresses in `trusted_proxies` — a
+  broad range lets anyone in it spoof `X-Forwarded-For` and bypass IP bans.
+- **ALWAYS** enable `ip_ban_enabled` with a low `login_attempts_threshold`.
+- **ALWAYS** keep the IoT network separate: devices in their own VLAN without internet access where
+  possible; Home Assistant reaches into it, devices do not reach out.
+
+```yaml
+# ✅ DO — reverse proxy / tunnel in front, exact proxy address, IP bans
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 10.0.0.5            # the reverse proxy or tunnel connector — exact address only
+  ip_ban_enabled: true
+  login_attempts_threshold: 5
+```
+
+```yaml
+# ❌ DON'T — any host in a large range may set X-Forwarded-For
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 0.0.0.0/0
+```
+
+---
+
+## 4. USERS, AUTHENTICATION & DASHBOARDS
+
+- **ALWAYS** enable the TOTP multi-factor module and require it for every user who logs in remotely.
+- **ALWAYS** give each person their own account; use **administrator** rights only for the people who
+  maintain the system.
+- **ALWAYS** set "local access only" for accounts that never need remote access (e.g., a wall panel).
+- **ALWAYS** run wall panels and kiosk displays with a dedicated **non-admin** user and a restricted
+  dashboard; a stolen panel must not unlock doors or change configuration.
+- **NEVER** use the `trusted_networks` auth provider with `allow_bypass_login` for networks that guests
+  or IoT devices can reach.
+- **NEVER** put door locks, alarm panels or garage doors on dashboards that unauthenticated or shared
+  devices can reach without a confirmation step or code.
+
+```yaml
+# ✅ DO — enable TOTP as an MFA module (users then activate it in their profile)
+homeassistant:
+  auth_mfa_modules:
+    - type: totp
+```
+
+---
+
+## 5. WEBHOOKS & EXTERNAL TRIGGERS
+
+A webhook ID is a **bearer secret**: whoever knows it can trigger the automation.
+
+- **ALWAYS** generate webhook IDs randomly (long, unguessable) and store them like passwords.
+- **ALWAYS** keep `local_only: true` (the default) unless the webhook must be reachable from the
+  internet — and then restrict `allowed_methods` and validate the payload.
+- **ALWAYS** validate webhook payloads in the automation (expected keys, types, value ranges) before
+  acting on them.
+- **NEVER** log webhook IDs or put them into dashboards, notifications or shared screenshots.
+
+```yaml
+# ✅ DO — local-only webhook with a random ID, payload validated before acting
+automation:
+  - alias: "Doorbell pressed"
+    triggers:
+      - trigger: webhook
+        webhook_id: !secret doorbell_webhook_id
+        local_only: true
+        allowed_methods: [POST]
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.json is mapping and trigger.json.get('event') == 'ring' }}"
+    actions:
+      - action: notify.alerts
+        data:
+          message: "Doorbell"
+```
+
+---
+
+## 6. TEMPLATES, SHELL COMMANDS & UNTRUSTED DATA
+
+Webhook payloads, MQTT messages, cloud API responses and device names can be attacker-controlled.
+
+- **NEVER** pass untrusted values into `shell_command`, `command_line` or `rest_command` without an
+  allowlist. Without a template, `shell_command` runs through a **shell**; with a template it runs
+  without a shell, but the rendered text is split with `shlex.split` — spaces or quotes in a value
+  **inject additional arguments**.
+- **ALWAYS** map untrusted input to a fixed set of values before it reaches a command.
+- **ALWAYS** prefer a native integration or service over a shell command.
+- **NEVER** render untrusted text into Markdown cards or notifications that support links or HTML
+  without checking it — it can carry phishing links.
+
+```yaml
+# ✅ DO — untrusted input mapped to a fixed command; no free text reaches the shell
+shell_command:
+  backup_mode_full: /config/scripts/backup.sh --mode full
+  backup_mode_quick: /config/scripts/backup.sh --mode quick
+
+automation:
+  - alias: "Backup on request"
+    triggers:
+      - trigger: webhook
+        webhook_id: !secret backup_webhook_id
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.json.mode in ['full', 'quick'] }}"
+    actions:
+      - action: "shell_command.backup_mode_{{ trigger.json.mode }}"
+```
+
+```yaml
+# ❌ DON'T — payload text becomes command arguments
+shell_command:
+  backup: "/config/scripts/backup.sh --mode {{ mode }}"
+# mode = "quick --target /share/exposed" injects an extra argument
+```
+
+---
+
+## 7. ADD-ONS, HACS & CUSTOM INTEGRATIONS (SUPPLY CHAIN)
+
+Custom integrations run **inside the Home Assistant process** with access to every entity, token and
+secret. Add-ons run as containers — some with host network or full hardware access.
+
+- **ALWAYS** prefer core integrations; use HACS or custom repositories only when no core option exists.
+- **ALWAYS** review a custom repository before installing: maintainer, activity, open security issues,
+  what the code does on startup and which hosts it contacts.
+- **ALWAYS** pin to a release, read release notes before updating, and remove what is no longer used.
+- **ALWAYS** check an add-on's security rating and permissions (host network, full access, privileged)
+  and keep **protection mode** enabled unless an add-on documents why it needs it disabled.
+- **ALWAYS** treat browser-based editors and terminals (code server, SSH/terminal add-ons) as full
+  administrative access: strong authentication, not exposed outside the home network, stopped when not in use.
+- Apply the dependency checklist (`ai-agent-security.md` Section 7) to repositories suggested by an AI.
+
+---
+
+## 8. MQTT & DEVICE COMMUNICATION
+
+- **NEVER** run an MQTT broker with anonymous access.
+- **ALWAYS** give each device or bridge its own credentials and restrict topics with ACLs.
+- **ALWAYS** use TLS for MQTT traffic that leaves a trusted network segment.
+- **NEVER** expose the broker (1883/8883) or bridge web interfaces (e.g., Zigbee2MQTT frontend) to the internet.
+- **ALWAYS** prefer local control over cloud control where the device supports it; document which
+  devices depend on which cloud and what happens when that cloud is unavailable.
+
+```conf
+# ✅ DO — Mosquitto: no anonymous access, password file, per-client ACLs
+listener 1883
+allow_anonymous false
+password_file /mosquitto/config/passwords
+acl_file /mosquitto/config/acl
+```
+
+---
+
+## 9. BACKUPS & UPDATES
+
+- **ALWAYS** encrypt backups — they contain `secrets.yaml`, tokens, device keys and location history.
+- **ALWAYS** store the backup encryption key separately from the backups (e.g., in a password manager)
+  and test a restore.
+- **ALWAYS** keep Home Assistant, the operating system and add-ons updated; read breaking changes
+  before updating and take a backup first.
+
+---
+
+## 10. PRIVACY (GDPR)
+
+Home Assistant records presence, location, camera images, energy use and daily routines of every
+person in the household — and of guests.
+
+- **ALWAYS** limit what the recorder stores and for how long (`purge_keep_days`, `exclude`).
+- **ALWAYS** exclude high-resolution location and presence history unless it serves a clear purpose.
+- **ALWAYS** inform household members and guests about cameras, presence detection and what is stored.
+- **NEVER** point cameras at public areas or neighbours' property.
+- **ALWAYS** check where cloud integrations and voice assistants send data before enabling them.
+
+```yaml
+# ✅ DO — limited retention, location trackers excluded from history
+recorder:
+  purge_keep_days: 10
+  exclude:
+    domains:
+      - device_tracker
+    entity_globs:
+      - sensor.*_geocoded_location
+```
+
+---
+
+## 11. AI-ASSISTED CONFIGURATION & VOICE / LLM CONTROL
+
+- AI models invent integration names, platforms and configuration keys — validate every change with
+  the configuration check before restarting.
+- **ALWAYS** expose only the entities an assistant needs; **NEVER** expose locks, alarm panels, garage
+  doors or security cameras to a voice or LLM assistant without confirmation (excessive agency, OWASP LLM06).
+- **NEVER** paste `secrets.yaml`, tokens or backups into an AI tool.
+
+---
+
+## 12. ABSOLUTE DON'TS — HOME ASSISTANT
+
+| ❌ Never | Reason |
+| --- | --- |
+| Port 8123 forwarded to the internet | Direct attack surface on the control system |
+| `trusted_proxies` with broad ranges | `X-Forwarded-For` spoofing, IP-ban bypass |
+| Remote accounts without MFA | Account takeover controls the house |
+| `secrets.yaml`, `.storage/` or backups in Git | Credential and token exposure |
+| Long-lived tokens on admin accounts for devices or scripts | Full system access on compromise |
+| `trusted_networks` with `allow_bypass_login` on shared networks | Login bypass for guests and IoT devices |
+| Untrusted payloads in `shell_command` arguments | Command or argument injection |
+| Guessable or logged webhook IDs | Anyone can trigger the automation |
+| Anonymous MQTT or broker exposed to the internet | Device takeover, data leakage |
+| Unreviewed HACS repositories or custom integrations | Third-party code with full access |
+| Unencrypted backups | Secrets and location history exposed |
+| Locks and alarms exposed to voice / LLM assistants | Physical access via prompt or voice |
+
+---
+
+*Maintained by: H2FSpawn*
+*Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · GDPR*

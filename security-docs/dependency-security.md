@@ -1,0 +1,519 @@
+# Dependency, Supply Chain & Package Security Rules
+
+Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
+
+---
+
+> This file is loaded by `security.md` when dependency management,
+> package installation, supply chain security, or third-party library
+> usage is in scope.
+> Global security rules always apply — see `security.md`.
+> Applies to all package ecosystems: npm, pip, NuGet, Composer, Maven,
+> Gradle, Go modules, Cargo, and RubyGems.
+
+---
+
+## 1. GENERAL RULES
+
+- **NEVER** add a dependency without reviewing its security posture, maintenance status, and license.
+- **ALWAYS** pin dependency versions — never use floating version ranges in production.
+- **ALWAYS** use a lock file and commit it to version control — `package-lock.json`, `poetry.lock`, `Pipfile.lock`, `composer.lock`, `go.sum`, `Cargo.lock`.
+- **NEVER** install packages from untrusted or unofficial registries without explicit verification.
+- **ALWAYS** run automated vulnerability scanning on all dependencies in the CI/CD pipeline.
+- **NEVER** ignore or suppress vulnerability alerts without a documented risk acceptance.
+- **ALWAYS** apply the principle of least dependency — prefer standard library solutions over third-party packages where feasible.
+- **ALWAYS** verify package integrity using checksums or signatures before installation.
+- **NEVER** run `npm install`, `pip install`, or equivalent as root in production containers.
+- **ALWAYS** verify the **behaviour** of security-relevant library functions, not only the
+  package's provenance (Section 4.1).
+- **ALWAYS** review the lock-file diff before committing — every new or changed transitive package
+  is a new dependency (Section 4.2).
+
+---
+
+## 2. VERSION PINNING & LOCK FILES (CWE-1357)
+
+- **ALWAYS** pin to an exact version in production — never use `^`, `~`, `*`, `>=`, or `latest`.
+- Version numbers in the examples of these guidelines were current at the review date — when you copy
+  them, pin to the latest patched release instead.
+- **ALWAYS** commit lock files to version control — they are the source of truth for reproducible builds.
+- **NEVER** run `npm install --no-package-lock` or equivalent — always generate and use lock files.
+- **ALWAYS** use `npm ci` instead of `npm install` in CI/CD — it installs exactly from the lock file.
+- **NEVER** manually edit lock files — regenerate them using the package manager.
+
+| Ecosystem | Lock File | CI Install Command |
+| --- | --- | --- |
+| Node.js (npm) | `package-lock.json` | `npm ci` |
+| Node.js (yarn) | `yarn.lock` | `yarn install --frozen-lockfile` |
+| Node.js (pnpm) | `pnpm-lock.yaml` | `pnpm install --frozen-lockfile` |
+| Python (pip) | `requirements.txt` (pinned) | `pip install -r requirements.txt` |
+| Python (poetry) | `poetry.lock` | `poetry install --no-root` |
+| PHP (Composer) | `composer.lock` | `composer install --no-dev` |
+| .NET (NuGet) | `packages.lock.json` | `dotnet restore --locked-mode` |
+| Java (Maven) | `pom.xml` (exact versions) | `mvn dependency:resolve` |
+| Go | `go.sum` | `go mod verify` |
+| Rust | `Cargo.lock` | `cargo build --locked` |
+
+```jsonc
+// ✅ DO — package.json: exact version pinning
+{
+  "dependencies": {
+    "express": "5.3.0",
+    "zod": "4.6.7",
+    "bcrypt": "6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vitest": "4.1.12"
+  }
+}
+
+// ❌ DON'T — floating ranges allow unexpected upgrades
+{
+  "dependencies": {
+    "express": "^4.0.0",
+    "zod": "~3.22.0",
+    "bcrypt": "*",
+    "some-package": "latest"
+  }
+}
+```
+
+```toml
+# ✅ DO — Cargo.toml: exact version pinning (Rust)
+[dependencies]
+serde = "=1.0.229"
+tokio = "=1.54.1"
+reqwest = "=0.13.5"
+
+# ❌ DON'T
+[dependencies]
+serde = "*"
+tokio = ">=1.0"
+```
+
+```toml
+# ✅ DO — pyproject.toml (Poetry): exact pinning
+[tool.poetry.dependencies]
+python = "^3.12"
+fastapi = "0.162.0"
+argon2-cffi = "25.1.0"
+sqlalchemy = "2.1.6"
+
+# ❌ DON'T
+fastapi = "*"
+sqlalchemy = ">=1.0"
+```
+
+---
+
+## 3. VULNERABILITY SCANNING
+
+- **ALWAYS** integrate vulnerability scanning into the CI/CD pipeline — block builds on HIGH and CRITICAL findings.
+- **ALWAYS** scan both direct and transitive dependencies.
+- **ALWAYS** scan container base images for known CVEs.
+- **NEVER** suppress vulnerability findings without a documented risk acceptance and a remediation deadline.
+- **ALWAYS** subscribe to security advisories for all critical dependencies.
+- Re-scan on every dependency update, not only on scheduled runs.
+
+| Ecosystem | Recommended Scanner |
+| --- | --- |
+| Node.js | `npm audit`, Snyk, Socket.dev |
+| Python | `pip-audit`, Safety, Snyk |
+| .NET | `dotnet list package --vulnerable`, Snyk |
+| Java | OWASP Dependency-Check, Snyk |
+| Go | `govulncheck`, Snyk |
+| Rust | `cargo audit` |
+| PHP | `composer audit` |
+| Containers | Trivy, Grype, Snyk Container |
+| Multi-ecosystem | Dependabot, Renovate, OWASP Dependency-Check |
+
+```yaml
+# ✅ DO — GitHub Actions: vulnerability scanning in CI/CD
+name: Dependency Security Scan
+
+on: [push, pull_request]
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Node.js — npm audit
+        run: npm audit --audit-level=high
+        working-directory: ./frontend
+
+      - name: Python — pip-audit
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt --severity high
+        working-directory: ./backend
+
+      - name: Container — Trivy image scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          image-ref: myapp:${{ github.sha }}
+          format: table
+          exit-code: 1
+          severity: HIGH,CRITICAL
+
+      - name: Go — govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+        working-directory: ./service
+```
+
+```bash
+# ✅ DO — local vulnerability scanning before committing
+npm audit --audit-level=high
+pip-audit -r requirements.txt
+cargo audit
+composer audit
+govulncheck ./...
+trivy fs . --severity HIGH,CRITICAL
+```
+
+---
+
+## 4. SUPPLY CHAIN SECURITY (CWE-1357)
+
+- **ALWAYS** verify package integrity using checksums or cryptographic signatures.
+- **ALWAYS** use Subresource Integrity (SRI) for CDN-hosted assets.
+- **NEVER** install packages using `curl | bash` or equivalent one-liner scripts without verification.
+- **ALWAYS** use a private package registry mirror (Artifactory, Nexus, AWS CodeArtifact) in production pipelines.
+- **ALWAYS** enable npm `--ignore-scripts` in CI/CD to prevent malicious postinstall scripts.
+- **ALWAYS** generate and maintain a Software Bill of Materials (SBOM) for every release.
+- **NEVER** use packages with names that closely resemble popular packages without verifying the publisher — typosquatting.
+- **NEVER** add a package suggested by an AI because it exists — follow the slopsquatting checklist in `ai-agent-security.md` Section 7.
+- Prefer packages with:
+  - Active maintenance (commits within the last 6 months)
+  - High download counts and community adoption
+  - Verified publishers / signed releases
+  - A published security policy (`SECURITY.md`)
+
+```bash
+# ✅ DO — npm: disable postinstall scripts in CI
+npm ci --ignore-scripts
+
+# ✅ DO — verify a tarball against the registry's published integrity (SHA-512)
+npm view is-number@7.0.0 dist.integrity
+npm pack is-number@7.0.0
+echo "sha512-$(openssl dgst -sha512 -binary is-number-7.0.0.tgz | openssl base64 -A)"   # must match dist.integrity
+
+# ✅ DO — generate SBOM with Syft
+syft myapp:1.4.2 -o spdx-json > sbom.spdx.json
+syft dir:. -o cyclonedx-json > sbom.cyclonedx.json
+```
+
+```html
+<!-- ✅ DO — Subresource Integrity for CDN assets -->
+<script
+  src="https://cdn.example.com/lib/react.production.min.js"
+  integrity="sha384-abc123..."
+  crossorigin="anonymous">
+</script>
+
+<!-- ❌ DON'T — no integrity check — CDN compromise goes undetected -->
+<script src="https://cdn.example.com/lib/react.production.min.js"></script>
+```
+
+```yaml
+# ✅ DO — GitHub Actions: pin actions to a full commit SHA (supply chain hardening)
+steps:
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+  - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+
+# ❌ DON'T — floating tag — can be overwritten by a compromised maintainer
+steps:
+  - uses: actions/checkout@v4
+  - uses: actions/setup-node@latest
+```
+
+---
+
+### 4.1 Verify behaviour, not only provenance
+
+A package can pass every provenance check — right publisher, long history, signed releases — and
+still not do what its function names suggest. Two examples found while testing these guidelines:
+`eth_utils.is_address()` (6.0.0) accepts addresses with an invalid checksum, and `bech32` 1.2.0
+(PyPI) rejects valid Taproot addresses because it predates BIP350.
+
+- **ALWAYS** test security-relevant library functions (validation, parsing, checksums, signatures,
+  encoding, escaping) before relying on them — with **negative cases** and, where they exist,
+  **official test vectors** (RFCs, BIPs, EIPs, NIST).
+- **NEVER** infer guarantees from a function name — read its documentation and confirm with a test.
+- **ALWAYS** keep these tests in the project's test suite so a dependency update cannot silently
+  change the behaviour.
+
+### 4.2 Release cooldown for direct and transitive dependencies
+
+Most malicious releases are detected and removed within days. A cooldown keeps them out of your
+build — but only if it also covers the packages your dependencies pull in.
+
+- **ALWAYS** prefer versions that have been public for a while (e.g., 30 days) unless a newer
+  release fixes a vulnerability that affects you.
+- **ALWAYS** enforce the cooldown with the package manager where it is supported — pinning only
+  your direct dependencies leaves transitive ones unrestricted.
+- **ALWAYS** review the lock-file diff before committing: which packages are new, which versions
+  changed, and when they were published.
+
+| Ecosystem | Cooldown mechanism |
+| --- | --- |
+| npm | `npm install --before=<date>` |
+| pnpm | `minimumReleaseAge` setting |
+| uv | `--exclude-newer <date>` or `exclude-newer` in `pyproject.toml` |
+| pip, Poetry | No built-in cooldown — pin direct dependencies and review upload dates of every changed package in the lock-file diff |
+
+Check the current documentation of your package manager before relying on these options.
+
+---
+
+## 5. PRIVATE REGISTRY & REGISTRY CONFIGURATION
+
+- **ALWAYS** use a private registry mirror in production CI/CD — never pull directly from public registries without caching.
+- **ALWAYS** configure the registry URL explicitly — never rely on default public registry fallback.
+- **NEVER** publish internal packages to public registries — use a private registry.
+- **ALWAYS** enable authentication on private registries.
+- **ALWAYS** scan packages in the private registry before allowing them downstream.
+
+```bash
+# ✅ DO — npm: configure private registry with auth
+npm config set registry https://registry.mycompany.example/
+# .npmrc: npm expands ${NPM_TOKEN} at runtime — the token is never written to the file or shell history
+echo '//registry.mycompany.example/:_authToken=${NPM_TOKEN}' >> .npmrc
+
+# ✅ DO — pip: configure private PyPI mirror
+pip install -r requirements.txt \
+  --index-url https://pypi.mycompany.example/simple/   # HTTPS with certificate checks — never --trusted-host
+
+# ✅ DO — Maven: private Nexus repository (settings.xml)
+# <mirror>
+#   <id>nexus</id>
+#   <mirrorOf>*</mirrorOf>
+#   <url>https://nexus.mycompany.example/repository/maven-public/</url>
+# </mirror>
+```
+
+```ini
+# ✅ DO — pip.conf: enforce private registry, disable public fallback
+[global]
+index-url = https://pypi.mycompany.example/simple/
+# no extra-index-url: a second index lets a public package with the same name win (dependency confusion)
+# no trusted-host: it disables certificate validation for that host
+
+# ❌ DON'T — no registry config — falls back to public PyPI with no controls
+```
+
+---
+
+## 6. CONTAINER BASE IMAGE SECURITY
+
+- **ALWAYS** use minimal base images — prefer `distroless`, `alpine`, or official slim variants.
+- **NEVER** use `latest` as a base image tag — always pin to a specific digest.
+- **ALWAYS** scan base images for CVEs before use and on a scheduled basis.
+- **ALWAYS** rebuild images regularly to pick up base image security patches.
+- **NEVER** run application processes as root inside containers — CWE-250.
+- **ALWAYS** use multi-stage builds to exclude build tools and dev dependencies from production images.
+- **NEVER** install unnecessary packages in production images.
+
+```dockerfile
+# ✅ DO — multi-stage build, non-root user, pinned digest, minimal image
+FROM node:22.3.0-alpine3.19@sha256:abc123... AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --ignore-scripts
+COPY . .
+RUN npm run build
+RUN npm prune --omit=dev   # the production stage copies runtime dependencies only
+
+FROM node:22.3.0-alpine3.19@sha256:abc123... AS production
+WORKDIR /app
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+COPY --from=builder --chown=appuser:appgroup /app/dist ./dist
+COPY --from=builder --chown=appuser:appgroup /app/node_modules ./node_modules
+USER appuser
+EXPOSE 3000
+CMD ["node", "dist/server.js"]
+
+# ❌ DON'T
+# floating tag — unpredictable
+FROM node:latest
+# running as root — CWE-250
+USER root
+RUN apt-get install -y curl wget git vim  # unnecessary packages
+# copies everything including dev files and secrets
+COPY . .
+```
+
+```dockerfile
+# ✅ DO — Python distroless production image
+# Builder and runtime must match (Debian release and Python version), and the venv must point to the
+# runtime interpreter /usr/bin/python — otherwise imports fail at startup (see the distroless docs).
+FROM python:3.13-slim-trixie@sha256:def456... AS builder
+RUN ln -s /usr/local/bin/python /usr/bin/python && /usr/bin/python -m venv /venv
+COPY requirements.txt /requirements.txt
+RUN /venv/bin/pip install --no-cache-dir --require-hashes -r /requirements.txt
+
+FROM gcr.io/distroless/python3-debian13:nonroot
+COPY --from=builder /venv /venv
+# application code only, owned by root: the runtime user cannot modify it
+COPY app/ /app
+WORKDIR /app
+USER nonroot
+ENTRYPOINT ["/venv/bin/python3", "server.py"]
+```
+
+---
+
+## 7. AUTOMATED DEPENDENCY UPDATES
+
+- **ALWAYS** use an automated dependency update tool — Dependabot or Renovate.
+- **ALWAYS** configure auto-updates to open PRs — never auto-merge without CI passing.
+- **ALWAYS** group patch updates to reduce PR noise — review minor and major updates individually.
+- **NEVER** ignore security update PRs — treat them with the same priority as production incidents.
+- **ALWAYS** set a maximum dependency age policy — no dependency should go unreviewed for more than 90 days.
+
+```yaml
+# ✅ DO — Dependabot configuration (.github/dependabot.yml)
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      patch-updates:
+        patterns: ["*"]
+        update-types: ["patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]  # review major updates manually
+
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+```
+
+```jsonc
+// ✅ DO — Renovate configuration (renovate.json)
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "security:openssf-scorecard"],
+  "schedule": ["every monday"],
+  "prConcurrentLimit": 10,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["security"],
+    "automerge": false
+  },
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["patch"],
+      "groupName": "patch-updates",
+      "automerge": false
+    },
+    {
+      "matchUpdateTypes": ["major"],
+      "labels": ["major-update"],
+      "automerge": false
+    }
+  ]
+}
+```
+
+---
+
+## 8. LICENSE COMPLIANCE
+
+- **ALWAYS** audit dependency licenses before adding them to production code.
+- **NEVER** use dependencies with GPL, AGPL, or SSPL licenses in proprietary commercial products without legal review.
+- **ALWAYS** maintain a license inventory for all direct and transitive dependencies.
+- **ALWAYS** run automated license scanning in the CI/CD pipeline.
+
+| License | Commercial Use | Notes |
+| --- | --- | --- |
+| MIT | ✅ Safe | Attribution required |
+| Apache 2.0 | ✅ Safe | Attribution + NOTICE file required |
+| BSD 2/3-Clause | ✅ Safe | Attribution required |
+| ISC | ✅ Safe | Attribution required |
+| LGPL | ⚠️ Review | Dynamic linking may be acceptable — legal review required |
+| GPL v2 / v3 | ❌ Legal review | Copyleft — may require open-sourcing your code |
+| AGPL v3 | ❌ Legal review | Network use triggers copyleft |
+| SSPL | ❌ Legal review | Broad copyleft — used by MongoDB |
+| Proprietary / Commercial | ❌ Legal review | License terms vary — always review |
+
+```bash
+# ✅ DO — license scanning in CI/CD
+# Node.js
+npx license-checker --production --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC"
+
+# Python
+pip install pip-licenses
+pip-licenses --allow-only="MIT;Apache Software License;BSD License;ISC License"
+
+# Java
+mvn license:check
+```
+
+---
+
+## 9. AI-ASSISTED CODE — DEPENDENCY SPECIFIC
+
+- AI frequently suggests installing packages without pinning versions — **always** pin to an exact version.
+- AI may suggest `curl | bash` installation patterns — **never** use without verification.
+- AI may omit lock file usage in CI/CD — **always** use `npm ci`, `--frozen-lockfile`, or equivalent.
+- AI may suggest `latest` as a Docker base image tag — **always** pin to a specific digest.
+- AI may suggest running containers as root — **always** add a non-root user.
+- AI may suggest packages that are unmaintained or have known CVEs — **always** verify before adding.
+- AI may suggest CDN-hosted scripts without SRI — **always** add `integrity` and `crossorigin` attributes.
+- AI may suggest floating version ranges (`^`, `~`, `*`) — **always** replace with exact versions.
+- AI may suggest a library function whose actual behaviour differs from its name — **always**
+  confirm security-relevant behaviour with a test (Section 4.1).
+- Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
+  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+
+---
+
+## 10. ABSOLUTE DON'TS — DEPENDENCY & SUPPLY CHAIN SECURITY
+
+| ❌ Never Use | Reason |
+| --- | --- |
+| Floating version ranges (`^`, `~`, `*`, `latest`) | Unpredictable upgrades — silent breaking changes |
+| Missing or uncommitted lock files | Non-reproducible builds — different versions per environment |
+| `npm install` instead of `npm ci` in CI/CD | Does not enforce lock file — allows version drift |
+| Unscanned dependencies in CI/CD | Known CVEs shipped to production |
+| Suppressed vulnerability alerts without documentation | Untracked risk acceptance |
+| `curl \| bash` installation without verification | Arbitrary code execution from untrusted source |
+| Packages from unverified or unofficial registries | Supply chain compromise |
+| CDN assets without Subresource Integrity | Undetected CDN compromise |
+| GitHub Actions pinned to tags instead of commit SHA | Tag can be overwritten — supply chain attack |
+| `latest` Docker base image tag | Unpredictable — may introduce vulnerabilities |
+| Running containers as root | Privilege escalation on container escape (CWE-250) |
+| GPL / AGPL dependencies in proprietary products without legal review | License compliance violation |
+| Ignoring Dependabot / Renovate security PRs | Known vulnerabilities left unpatched |
+| Publishing internal packages to public registries | Internal code and logic exposure |
+| No SBOM generated for releases | No traceability for supply chain audits |
+| Postinstall scripts in CI without `--ignore-scripts` | Malicious package code execution during install |
+| Relying on a library's validation function without negative tests | Silent acceptance of invalid or malicious input |
+| Committing a lock file without reviewing its diff | Unreviewed transitive packages enter the build |
+
+---
+
+*Maintained by: H2FSpawn*
+*Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25*

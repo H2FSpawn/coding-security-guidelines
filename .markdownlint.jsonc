@@ -1,0 +1,10 @@
+// markdownlint configuration for this repository.
+// Mirrors the defaults of the VS Code markdownlint extension so that the editor,
+// the CLI (markdownlint-cli2) and CI report the same findings.
+{
+  "default": true,
+
+  // Line length is disabled: rule text, tables and code examples regularly exceed
+  // 80 characters, and hard-wrapping them hurts readability and diffs.
+  "MD013": false
+}

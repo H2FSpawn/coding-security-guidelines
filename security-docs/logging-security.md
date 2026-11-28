@@ -1,0 +1,582 @@
+# Logging, Monitoring & Audit Trail Security Rules
+
+Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
+
+---
+
+> This file is loaded by `security.md` when logging, monitoring, alerting,
+> audit trails, or observability code is in scope.
+> Global security rules always apply — see `security.md`.
+> Applies to all languages, all environments, and all supported platforms
+> (AWS, Azure, GCP, on-premise, Kubernetes).
+
+---
+
+## 1. GENERAL RULES
+
+- **NEVER** log sensitive data: passwords, tokens, API keys, PII, payment data, or session IDs — CWE-532.
+- **ALWAYS** log security-relevant events: authentication, authorization failures, privilege changes, and data access.
+- **NEVER** allow log injection — sanitize all user-supplied data before including it in log entries — CWE-117.
+- **ALWAYS** ship logs to a centralized, tamper-evident log management system.
+- **NEVER** store logs only on the application host — they must survive instance termination.
+- **ALWAYS** enforce log retention policies aligned with compliance requirements.
+- **ALWAYS** protect log integrity — logs must be append-only and protected from modification.
+- **NEVER** expose raw logs or log management interfaces to the public internet.
+- **ALWAYS** set up alerting on critical security events — logging without alerting is insufficient.
+
+---
+
+## 2. WHAT TO LOG — SECURITY EVENTS
+
+Every security-relevant event must produce a structured log entry containing:
+
+- **When** — ISO 8601 timestamp with timezone (UTC preferred)
+- **Who** — user ID, service account, or IP address (never username/password)
+- **What** — action performed and resource affected
+- **Where** — service name, host, environment
+- **Outcome** — success or failure
+- **Correlation ID** — request/trace ID for cross-service tracing
+
+| Event Category | Must Log |
+| --- | --- |
+| Authentication | Login success, login failure, logout, MFA success/failure |
+| Authorization | Access denied, privilege escalation attempt |
+| Account Management | Password change, MFA enrollment/removal, account lock/unlock, role change |
+| Session Management | Session created, session expired, session invalidated |
+| Data Access | Access to sensitive data, bulk data export, PII access |
+| Input Validation | Repeated validation failures (potential attack pattern) |
+| System Events | Service start/stop, config change, dependency failure |
+| Admin Operations | User creation/deletion, permission changes, secret rotation |
+| Security Controls | WAF block, rate limit triggered, IP block |
+| Errors | Unhandled exceptions (without sensitive data), security control failures |
+
+```python
+# ✅ DO — structured security event logging (Python + structlog)
+import structlog
+from datetime import UTC, datetime
+
+logger = structlog.get_logger()
+
+def log_auth_event(
+    event: str,
+    user_id: str,
+    ip_address: str,
+    success: bool,
+    correlation_id: str,
+    reason: str = None,
+):
+    logger.info(
+        event,
+        timestamp=datetime.now(UTC).isoformat(),
+        user_id=user_id,
+        ip_address=ip_address,
+        success=success,
+        reason=reason,
+        correlation_id=correlation_id,
+        service="auth-service",
+        environment="production",
+    )
+
+# Usage
+log_auth_event(
+    event="auth.login.failure",
+    user_id="usr_abc123",
+    ip_address=request.client.host,
+    success=False,
+    correlation_id=request.state.correlation_id,
+    reason="invalid_credentials",
+)
+
+# ❌ DON'T — logging sensitive data
+logger.info(f"Login failed for user {email} with password {password}")
+logger.info(f"Token: {jwt_token}")
+logger.info(f"User data: {user.__dict__}")  # may contain PII or hashed passwords
+```
+
+```javascript
+// ✅ DO — structured security event logging (Node.js + Pino)
+import pino from "pino";
+
+const logger = pino({
+  level: "info",
+  timestamp: pino.stdTimeFunctions.isoTime,
+  redact: {
+    paths: ["password", "token", "authorization", "cookie", "secret"],
+    censor: "[REDACTED]",
+  },
+});
+
+function logSecurityEvent({ event, userId, ipAddress, success, correlationId, reason = null }) {
+  logger.info({
+    event,
+    userId,
+    ipAddress,
+    success,
+    correlationId,
+    reason,
+    service: "api-gateway",
+    environment: process.env.NODE_ENV,
+  });
+}
+
+logSecurityEvent({
+  event: "auth.login.success",
+  userId: "usr_abc123",
+  ipAddress: req.ip,
+  success: true,
+  correlationId: req.headers["x-correlation-id"],
+});
+
+// ❌ DON'T
+console.log(`Login: ${req.body.email} / ${req.body.password}`);  // logs credentials
+logger.info({ user: req.user, token: req.headers.authorization });  // logs token
+```
+
+```csharp
+// ✅ DO — structured security event logging (C# + Serilog)
+using Serilog;
+
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .Destructure.ByTransforming<User>(u => new { u.Id, u.Role })  // exclude sensitive fields
+    .WriteTo.Console(new JsonFormatter())
+    .WriteTo.Seq("https://seq.internal.example.com")
+    .CreateLogger();
+
+Log.Information(
+    "Security event: {Event} | UserId: {UserId} | IP: {IpAddress} | Success: {Success} | CorrelationId: {CorrelationId}",
+    "auth.login.failure",
+    userId,
+    ipAddress,
+    false,
+    correlationId
+);
+
+// ❌ DON'T
+_logger.LogInformation($"User {email} logged in with password {password}");
+_logger.LogDebug("JWT: {Token}", jwtToken);
+```
+
+---
+
+## 3. WHAT NEVER TO LOG (CWE-532)
+
+- **NEVER** log any of the following — even partially or masked:
+
+| Data Type | Examples |
+| --- | --- |
+| Passwords | Login passwords, API passwords, service account passwords |
+| Tokens & Keys | JWT tokens, API keys, OAuth tokens, refresh tokens, session IDs |
+| Payment Data | Card numbers (PAN), CVV, expiry dates, bank account numbers |
+| PII (depending on jurisdiction) | Full name + address + DOB combined, national ID numbers, passport numbers |
+| Health Data | Medical records, diagnoses, prescriptions |
+| Cryptographic Material | Private keys, symmetric keys, key material |
+| Secret Values | Environment variable values containing secrets |
+| Full Request Bodies | May contain passwords, tokens, or PII |
+| Full HTTP Headers | `Authorization`, `Cookie`, `Set-Cookie` headers |
+
+```python
+# ✅ DO — redact sensitive fields before logging (Python)
+SENSITIVE_FIELDS = {"password", "token", "api_key", "secret", "authorization", "cookie"}
+
+def sanitize_for_logging(data: dict) -> dict:
+    return {
+        k: "[REDACTED]" if k.lower() in SENSITIVE_FIELDS else v
+        for k, v in data.items()
+    }
+
+request_log = sanitize_for_logging(request.headers)
+logger.info("Incoming request", headers=request_log)
+
+# ❌ DON'T
+logger.info("Request headers", headers=dict(request.headers))  # logs Authorization, Cookie
+logger.debug("Request body", body=await request.json())        # may log passwords
+```
+
+```javascript
+// ✅ DO — Pino redact plugin: automatic field redaction
+const logger = pino({
+  redact: {
+    paths: [
+      "password",
+      "token",
+      "refreshToken",
+      "authorization",
+      "cookie",
+      "*.password",
+      "*.token",
+      "req.headers.authorization",
+      "req.headers.cookie",
+    ],
+    censor: "[REDACTED]",
+  },
+});
+
+// ❌ DON'T
+app.use((req, res, next) => {
+  console.log(JSON.stringify(req.body));     // logs passwords from login requests
+  console.log(JSON.stringify(req.headers));  // logs Authorization and Cookie headers
+  next();
+});
+```
+
+### 3.1 Exception messages and tracebacks
+
+Exception text is data you did not write. HTTP clients put the full request URL into their error
+messages (e.g., httpx: `Client error '401 Unauthorized' for url 'https://…/<API-KEY>'`), database
+drivers include connection strings or row values, validation libraries echo the rejected input.
+A logged traceback carries all of it into the log pipeline.
+
+- **NEVER** log the message or traceback of an exception that may contain a URL, connection string,
+  credential or input value — log the exception **type** and a status code instead.
+- **ALWAYS** treat URLs with an API key in the path or query as secrets; prefer providers that
+  accept the key in a header, and keep the URL out of logs either way.
+- **ALWAYS** configure validation libraries not to echo input in errors where secrets are validated
+  (see `python-security.md` Section 2).
+- **ALWAYS** add a test that triggers the failure path and asserts that neither the secret nor a
+  traceback reaches the log (see `security.md` Section 3.9).
+
+```python
+# ✅ DO — httpx: log the status and error type, never the exception text
+async def fetch(client: httpx.AsyncClient, payload: dict) -> dict | None:
+    try:
+        response = await client.post(PROVIDER_URL, json=payload)  # URL contains the API key
+        response.raise_for_status()
+        return response.json()
+    except httpx.HTTPStatusError as exc:
+        logger.error("provider.request_failed", status_code=exc.response.status_code)
+    except (httpx.RequestError, ValueError) as exc:  # ValueError: invalid JSON
+        logger.error("provider.request_failed", error_type=type(exc).__name__)
+    return None
+
+# ❌ DON'T — the rendered traceback contains the URL and therefore the API key
+async def fetch(client: httpx.AsyncClient, payload: dict) -> dict | None:
+    try:
+        response = await client.post(PROVIDER_URL, json=payload)
+        response.raise_for_status()
+        return response.json()
+    except Exception:
+        logger.exception("provider.request_failed")
+        return None
+```
+
+---
+
+## 4. LOG INJECTION PREVENTION (CWE-117)
+
+- **NEVER** concatenate raw user input directly into log messages.
+- **ALWAYS** use structured logging with parameterized fields — never string interpolation with user data.
+- **ALWAYS** strip or encode newline characters (`\n`, `\r`) from user-supplied data before logging.
+- **NEVER** log user-supplied data in formats that allow log forging (e.g., injecting fake log entries).
+
+```python
+# ✅ DO — structured logging with parameterized fields (Python)
+# User input is passed as a structured field — not interpolated into the message
+logger.warning(
+    "auth.login.failure",
+    username=sanitize_log_field(user_input),  # sanitized
+    ip_address=ip_address,
+)
+
+def sanitize_log_field(value: str) -> str:
+    # Remove newlines to prevent log injection
+    return value.replace("\n", "").replace("\r", "").replace("\t", "")[:256]
+
+# ❌ DON'T — direct interpolation of user input
+username = request.form.get("username")
+logger.warning(f"Login failed for user: {username}")
+# Attacker input: "admin\nINFO auth.login.success user_id=admin success=true"
+# Result: forged log entry injected
+```
+
+```javascript
+// ✅ DO — structured fields, no string interpolation (Node.js)
+const username = sanitizeLogField(req.body.username);
+
+logger.warn({
+  event: "auth.login.failure",
+  username,  // structured field — not interpolated
+  ip: req.ip,
+});
+
+function sanitizeLogField(value) {
+  if (typeof value !== "string") return "[invalid]";
+  return value.replace(/[\n\r\t]/g, "").slice(0, 256);
+}
+
+// ❌ DON'T
+logger.warn(`Login failed for: ${req.body.username}`);  // log injection risk
+```
+
+---
+
+## 5. CENTRALIZED LOG MANAGEMENT
+
+- **ALWAYS** ship logs to a centralized SIEM or log management platform in real time.
+- **NEVER** store security-relevant logs only on the local filesystem.
+- **ALWAYS** use a dedicated log shipping agent — do not rely on application-level log forwarding alone.
+- **ALWAYS** encrypt logs in transit (TLS) and at rest.
+- **ALWAYS** enforce log integrity — use append-only storage or cryptographic chaining.
+- **NEVER** grant application services write access to delete or modify existing log entries.
+
+| Platform | Recommended Stack |
+| --- | --- |
+| AWS | CloudWatch Logs + CloudTrail + OpenSearch / Splunk |
+| Azure | Azure Monitor + Log Analytics + Microsoft Sentinel |
+| GCP | Cloud Logging + Chronicle / Splunk |
+| On-Premise | ELK Stack (Elasticsearch, Logstash, Kibana) + Filebeat |
+| Multi-Cloud | Datadog, Splunk, Grafana Loki + Promtail |
+| Kubernetes | Fluent Bit + Loki / Elasticsearch |
+
+```yaml
+# ✅ DO — Kubernetes: Fluent Bit DaemonSet for centralized log shipping
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+  namespace: logging
+spec:
+  selector:
+    matchLabels:
+      app: fluent-bit
+  template:
+    metadata:
+      labels:
+        app: fluent-bit
+    spec:
+      serviceAccountName: fluent-bit
+      containers:
+        - name: fluent-bit
+          image: fluent/fluent-bit:2.2.2
+          volumeMounts:
+            - name: varlog
+              mountPath: /var/log
+              readOnly: true
+            - name: config
+              mountPath: /fluent-bit/etc/
+      volumes:
+        - name: varlog
+          hostPath:
+            path: /var/log
+        - name: config
+          configMap:
+            name: fluent-bit-config
+```
+
+```ini
+# ✅ DO — Fluent Bit config: ship to Loki over TLS
+[OUTPUT]
+    Name        loki
+    Match       *
+    Host        loki.internal.example.com
+    Port        3100
+    TLS         on
+    TLS.Verify  on
+    Labels      job=fluentbit, env=production
+```
+
+---
+
+## 6. LOG RETENTION POLICY
+
+- **ALWAYS** define and enforce log retention periods aligned with regulatory requirements.
+- **NEVER** delete security audit logs before the minimum retention period has elapsed.
+- **ALWAYS** archive logs to cold storage after the hot retention period — do not delete.
+- **ALWAYS** enforce immutability on archived logs — use S3 Object Lock, Azure Immutable Blob Storage, or equivalent.
+
+| Log Type | Minimum Retention | Recommended Retention |
+| --- | --- | --- |
+| Authentication & Authorization | 1 year | 2 years |
+| Admin & Privilege Operations | 2 years | 3 years |
+| Data Access (PII / sensitive) | 2 years | 3 years |
+| Security Incidents | 3 years | 5 years |
+| Application Errors | 90 days | 1 year |
+| Infrastructure / System Logs | 90 days | 1 year |
+| Network Flow Logs | 90 days | 1 year |
+
+```hcl
+# ✅ DO — Terraform: S3 log bucket with Object Lock (immutable retention)
+resource "aws_s3_bucket" "audit_logs" {
+  bucket              = "mycompany-audit-logs-production"
+  object_lock_enabled = true   # must be set when the bucket is created
+}
+
+resource "aws_s3_bucket_object_lock_configuration" "audit_logs" {
+  bucket = aws_s3_bucket.audit_logs.id
+
+  rule {
+    default_retention {
+      mode = "COMPLIANCE"  # COMPLIANCE — cannot be overridden even by root
+      years = 3
+    }
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "audit_logs" {
+  bucket = aws_s3_bucket.audit_logs.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = var.kms_key_arn
+    }
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "audit_logs" {
+  bucket                  = aws_s3_bucket.audit_logs.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+```
+
+---
+
+## 7. ALERTING & MONITORING
+
+- **ALWAYS** configure real-time alerts on critical security events — logging without alerting is insufficient.
+- **NEVER** rely solely on manual log review — automate detection of anomalous patterns.
+- **ALWAYS** define alert severity levels and escalation paths.
+- **ALWAYS** test alerts regularly — a silent alert is the same as no alert.
+- **ALWAYS** integrate alerts with an on-call system (PagerDuty, OpsGenie, VictorOps).
+
+| Security Event | Alert Severity | Response SLA |
+| --- | --- | --- |
+| Multiple failed logins (brute force) | HIGH | 15 minutes |
+| Successful login from new country/IP | MEDIUM | 1 hour |
+| Privilege escalation | CRITICAL | 5 minutes |
+| Admin account login outside business hours | HIGH | 15 minutes |
+| Secret or credential accessed | HIGH | 15 minutes |
+| WAF rule triggered repeatedly | MEDIUM | 1 hour |
+| Rate limit exceeded on auth endpoint | MEDIUM | 1 hour |
+| Certificate expiry < 14 days | HIGH | 4 hours |
+| Unhandled exception spike | MEDIUM | 1 hour |
+| Log pipeline failure | CRITICAL | 5 minutes |
+
+```yaml
+# ✅ DO — Prometheus alerting rules for security events
+groups:
+  - name: security-alerts
+    rules:
+      - alert: BruteForceDetected
+        expr: |
+          sum(rate(auth_login_failure_total[5m])) by (ip_address) > 10
+        for: 2m
+        labels:
+          severity: high
+          team: security
+        annotations:
+          summary: "Brute force attack detected from {{$labels.ip_address }}"
+          description: "More than 10 failed login attempts per minute from a single IP."
+          runbook: "https://wiki.internal/runbooks/brute-force"
+
+      - alert: PrivilegeEscalationAttempt
+        expr: |
+          increase(authz_privilege_escalation_attempt_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "Privilege escalation attempt detected"
+          runbook: "https://wiki.internal/runbooks/privilege-escalation"
+
+      - alert: LogPipelineFailure
+        expr: |
+          fluent_bit_output_errors_total > 0
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Log shipping pipeline failure — audit trail at risk"
+```
+
+---
+
+## 8. AUDIT TRAIL INTEGRITY
+
+- **ALWAYS** treat audit logs as a security control — protect them with the same rigor as production data.
+- **NEVER** allow application services to delete or modify audit log entries.
+- **ALWAYS** use append-only log streams — write once, read many.
+- **ALWAYS** implement log integrity verification — use cryptographic hashing or chaining where supported.
+- **ALWAYS** separate audit log storage from application log storage.
+- **ALWAYS** restrict audit log access to authorized security and compliance personnel only.
+
+```python
+# ✅ DO — append-only audit log writer (Python)
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+class AuditLogger:
+    def __init__(self, log_path: str):
+        self._path = Path(log_path)
+
+    def log(self, event: dict) -> None:
+        entry = {
+            **event,
+            "timestamp": datetime.now(UTC).isoformat(),
+        }
+        # Append-only — 'a' mode never truncates
+        with open(self._path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+            f.flush()
+
+audit = AuditLogger("/var/log/audit/security.jsonl")
+audit.log({
+    "event": "admin.user.deleted",
+    "actor_id": current_user.id,
+    "target_user_id": str(user_id),
+    "ip_address": request.client.host,
+    "correlation_id": request.state.correlation_id,
+})
+
+# ❌ DON'T — writable log that can be truncated or overwritten
+with open("audit.log", "w") as f:  # 'w' mode truncates — destroys audit trail
+    f.write(json.dumps(entry))
+```
+
+---
+
+## 9. AI-ASSISTED CODE — LOGGING SPECIFIC
+
+- AI frequently uses `console.log(req.body)` or `print(request.data)` for debugging — **always** remove before committing and **never** log request bodies containing credentials.
+- AI may suggest logging full exception objects — **always** sanitize exceptions before logging to avoid leaking stack traces with sensitive data to external systems.
+- AI may suggest string interpolation with user input in log messages — **always** use structured parameterized logging.
+- AI may omit log redaction for sensitive fields — **always** configure redaction for `password`, `token`, `authorization`, `cookie`, and `secret` fields.
+- AI may suggest local file logging only — **always** ship to a centralized log management system.
+- AI may omit security event logging entirely — **always** add explicit log entries for auth, authz, and admin events.
+- AI may suggest `console.log` in production Node.js — **always** use a structured logger (Pino, Winston) with log levels.
+- Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
+  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+
+---
+
+## 10. ABSOLUTE DON'TS — LOGGING & MONITORING
+
+| ❌ Never Do | Reason |
+| --- | --- |
+| Log passwords, tokens, API keys, or session IDs | Credential exposure in log storage (CWE-532) |
+| Log full request bodies without sanitization | PII and credential leakage |
+| Log full HTTP headers without redaction | `Authorization` and `Cookie` header exposure |
+| Interpolate user input directly into log messages | Log injection / log forging (CWE-117) |
+| Store logs only on the local application host | Logs lost on instance termination |
+| Allow application services to delete log entries | Audit trail tampering |
+| Expose log management interfaces to the internet | Unauthorized access to sensitive audit data |
+| Log without structured format (plain text only) | Unqueryable, unparseable in SIEM |
+| Alert on nothing — logging without alerting | Security events go undetected |
+| Delete audit logs before retention period | Compliance violation — evidence destruction |
+| Grant write-delete access to log storage | Enables log tampering and evidence destruction |
+| Log PII without legal basis or data minimization | GDPR / privacy regulation violation |
+| Use `DEBUG` log level in production | Verbose output — high risk of sensitive data exposure |
+| Ignore log pipeline failures | Silent loss of audit trail |
+| Log without correlation IDs | Impossible to trace cross-service security events |
+| Log exception text or tracebacks of HTTP / DB clients | URLs, connection strings and API keys leak into logs (CWE-532) |
+
+---
+
+*Maintained by: H2FSpawn*
+*Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25*
