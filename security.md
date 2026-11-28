@@ -227,6 +227,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | `security-docs/privacy-gdpr.md` | Collecting, storing, exporting or deleting personal data; cookies or browser storage; analytics, tracking or third-party embeds; sending personal data to external services |
 | `security-docs/home-assistant-security.md` | Home Assistant configuration, automations, dashboards, add-ons, HACS or custom integrations, MQTT, or other home automation / IoT setups |
 | `security-docs/ai-agent-security.md` | Configuring an AI agent, MCP servers, plugins or hooks; adding an AI-suggested dependency; processing untrusted content (web pages, issues, PRs, downloads) |
+| `security-docs/llm-app-security.md` | Building features on a language model: chatbots, RAG, embeddings or vector stores, tool or function calling, rendering model output, loading or hosting models |
 
 ---
 

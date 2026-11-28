@@ -38,6 +38,7 @@ coding-security-guidelines/
     ├── dependency-security.md
     ├── yaml-security.md
     ├── ai-agent-security.md
+    ├── llm-app-security.md
     ├── blockchain-security.md
     ├── smart-contract-security.md
     ├── home-assistant-security.md
