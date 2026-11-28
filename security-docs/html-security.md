@@ -5,7 +5,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 ---
 
 > This file is loaded by `security.md` when HTML, Razor, Jinja2, or Thymeleaf templates are in scope.
-> Global security rules always apply — see `security.md`.
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-11-28
 
 ---
 
@@ -305,6 +305,37 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
 
 - **NEVER** set `X-Powered-By` or `Server` headers that reveal technology stack details.
 - **NEVER** use `X-XSS-Protection` — it is deprecated and can introduce vulnerabilities in older browsers.
+- **ALWAYS** add `includeSubDomains` and `preload` to HSTS only when **every** subdomain is served over
+  HTTPS for good — a preload entry is hard to reverse.
+
+### 11.1 Headers behind a CDN or reverse proxy
+
+Learned on a static site behind a CDN: the headers in the web server configuration never reached
+visitors, the CDN injected scripts of its own, and the HTML was cached by browsers for lack of a
+`Cache-Control` header.
+
+- **ALWAYS** verify the headers on the **live** site, not only in the server configuration — a
+  missing server module or the proxy can drop them silently. `<IfModule>` guards hide the failure.
+
+  ```bash
+  curl -sI https://www.example.com/ | grep -iE 'content-security|x-frame|referrer|permissions|strict-transport'
+  ```
+
+- **ALWAYS** set the headers at the CDN (e.g., a response-header rule) when the origin cannot be
+  relied on. Use a **response** header rule — a request header rule only changes what the origin
+  receives.
+- **ALWAYS** scope CDN header rules to the hostnames that need them. A zone-wide
+  `frame-ancestors 'none'` / `X-Frame-Options: DENY` also hits subdomains whose pages are meant to be
+  embedded (booking or payment widgets) and breaks them.
+- **ALWAYS** check which scripts the CDN injects into HTML — analytics beacons, bot detection,
+  e-mail obfuscation, performance scripts. Each one must be allowed by the CSP or switched off, and
+  it must match the privacy notice: an injected analytics beacon contradicts "no analytics"
+  (`privacy-gdpr.md` Section 3). Scripts generated per request cannot be hashed — a strict CSP
+  blocks them.
+- **ALWAYS** test changes to the live site with a cache-busting query string or a fresh profile —
+  without `Cache-Control`, browsers cache HTML heuristically and a test can run against the old page.
+  Some CDNs do not allow `Cache-Control` in header rules; set it at the origin or through the CDN's
+  cache settings.
 
 ---
 
