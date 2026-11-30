@@ -513,6 +513,7 @@ resource "azurerm_monitor_activity_log_alert" "public_storage" {
 - Enable **branch protection** — require PR reviews and passing security scans before merge.
 - Run **Checkov** / **Trivy** on every PR — fail on High/Critical IaC findings.
 - Locally installed plugins, collections or packages can hide failures that a clean CI runner reports. **Reproduce CI conditions locally** before trusting a green local run (e.g., an empty `HOME` or a fresh container).
+- **Test and lint with the tool versions production runs** (interpreter, automation engine, runtime). Record the production versions next to the pipeline; a green run on newer tooling does not prove the code works on the older one.
 
 ```yaml
 # ✅ DO — GitHub Actions: OIDC keyless auth to Azure (no stored credentials)
