@@ -21,6 +21,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **NEVER** expose management interfaces (SSH, RDP, Kubernetes API, database ports) directly to the internet.
 - Run **Checkov**, **Trivy**, or **tfsec** (now merged into Trivy) on all IaC in CI/CD — fail on High/Critical findings.
 - Maintain an **SBOM** and asset inventory for all infrastructure components.
+- Vendor-managed systems (appliances, NAS, firewalls) may silently revert local changes to system files (sudoers, cron, scripts) during updates. Keep customisations in locations the vendor documents as persistent, re-apply them with an idempotent task at boot, and **verify every custom integration after each update**.
 
 ---
 
