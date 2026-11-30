@@ -456,8 +456,8 @@ backups) and are reached from many segments. Their defaults favour compatibility
 - **ALWAYS** enforce SMB3 transport encryption on servers holding personal or confidential data.
   "Client defined" means unencrypted in practice: macOS and Windows do not request encryption on
   their own. On Samba the parameter is `server smb encrypt = required` (Samba 4.14+, global or per
-  share — check with `testparm -s`); appliances such as Synology DSM expose it as a transport
-  encryption mode.
+  share — check with `testparm -s`); NAS appliances usually expose it as a transport encryption
+  setting in their SMB service options.
 - With enforced encryption, signing is implied (AES-GCM authenticates every message). Where
   encryption cannot be enforced, require signing at least (`server signing = mandatory`) —
   unsigned SMB allows relay and man-in-the-middle attacks.
