@@ -447,6 +447,34 @@ resource "aws_subnet" "everything" {
 }
 ```
 
+### 6.1 File-sharing protocols (SMB/NFS)
+
+NAS systems and file servers often hold the most sensitive data in a small network (client files,
+backups) and are reached from many segments. Their defaults favour compatibility over security.
+
+- **NEVER** enable SMB1. Set the minimum protocol to SMB2 and prefer SMB3.
+- **ALWAYS** enforce SMB3 transport encryption on servers holding personal or confidential data.
+  "Client defined" means unencrypted in practice: macOS and Windows do not request encryption on
+  their own. On Samba the parameter is `server smb encrypt = required` (Samba 4.14+, global or per
+  share — check with `testparm -s`); appliances such as Synology DSM expose it as a transport
+  encryption mode.
+- With enforced encryption, signing is implied (AES-GCM authenticates every message). Where
+  encryption cannot be enforced, require signing at least (`server signing = mandatory`) —
+  unsigned SMB allows relay and man-in-the-middle attacks.
+- **Before enforcing**, inventory every client. On Samba, `smbstatus -b` lists protocol version
+  and encryption per session — but only for current sessions. Clients that connect briefly
+  (scanners writing to a folder, nightly backup jobs) are missing and must be tested separately.
+  Device documentation often does not state SMB3 encryption support: test with a real scan or
+  backup run instead of assuming.
+- **Verify** per client after the change: Samba `smbstatus -b` (column `Encryption`), macOS
+  `smbutil statshares -a` (`SMB_CURR_ENCRYPT_ALGORITHM`), Linux `/proc/fs/cifs/DebugData`
+  (`encrypted`). The Linux CIFS client follows server-required encryption; the mount option
+  `seal` enforces it from the client side.
+- Restrict TCP 445 and NFS ports by firewall to the segments and hosts that need them.
+  **NEVER** expose SMB or NFS to the internet — remote access goes through a VPN.
+- Grant service accounts (home automation, backup software, scanners) access only to their own
+  share — an account that only needs a backup folder gets "no access" on all other shares.
+
 ---
 
 ## 7. DNS SECURITY
@@ -554,6 +582,8 @@ trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
 | Flat network — no subnet segmentation | Unrestricted lateral movement |
 | No default-deny NetworkPolicy in Kubernetes | All pods can reach all pods |
 | Plaintext protocols (HTTP, FTP, Telnet) | Credential and data interception (CWE-319) |
+| SMB1, or SMB shares with personal data where encryption is left to the client | Data interception and relay attacks (CWE-319) |
+| SMB or NFS exposed to the internet | Direct access to file servers, wormable services |
 | mTLS `PERMISSIVE` mode in production | Allows unencrypted service-to-service traffic |
 | Public IPs on database or application instances | Direct internet exposure of internal services |
 | Unencrypted Terraform state | Secrets and infrastructure details exposed |

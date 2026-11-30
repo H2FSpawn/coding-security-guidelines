@@ -458,6 +458,8 @@ resource "azurerm_key_vault" "bad" {
 - Log all: authentication events, authorization failures, IAM changes, network rule changes, secret access, resource creation/deletion.
 - Set **log retention** per compliance requirements — minimum 90 days hot, 1 year cold.
 - Configure **alerts** for: failed login attempts, privilege escalation, public storage creation, firewall rule changes, certificate expiry.
+- A check that runs on the monitored device cannot report that device's failure — add an **external availability check** for critical systems.
+- States that need manual action after a restart (e.g., an encrypted volume or folder without auto-unlock) need an **alert that fires on every cause**, not only on reboot — and automatic updates that reboot count as reboots.
 - **NEVER** store logs in the same account/subscription as the resources they monitor — use a dedicated log sink.
 - Enable **Microsoft Defender for Cloud** / **AWS Security Hub** / **GCP Security Command Center**.
 
