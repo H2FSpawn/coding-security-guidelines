@@ -512,6 +512,7 @@ resource "azurerm_monitor_activity_log_alert" "public_storage" {
 - Store pipeline secrets in the platform secret store — **NEVER** in pipeline YAML or environment variables visible in logs.
 - Enable **branch protection** — require PR reviews and passing security scans before merge.
 - Run **Checkov** / **Trivy** on every PR — fail on High/Critical IaC findings.
+- Locally installed plugins, collections or packages can hide failures that a clean CI runner reports. **Reproduce CI conditions locally** before trusting a green local run (e.g., an empty `HOME` or a fresh container).
 
 ```yaml
 # ✅ DO — GitHub Actions: OIDC keyless auth to Azure (no stored credentials)
