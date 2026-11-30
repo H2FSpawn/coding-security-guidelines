@@ -218,7 +218,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | `security-docs/api-security.md` | Building or consuming REST, GraphQL, or gRPC APIs |
 | `security-docs/sql-security.md` | Writing SQL queries or working with any database |
 | `security-docs/logging-security.md` | Implementing logging, monitoring, or audit trails |
-| `security-docs/network-security.md` | Configuring TLS, firewalls, proxies, or network communication |
+| `security-docs/network-security.md` | Configuring TLS, firewalls, proxies, file shares (SMB/NFS), or network communication |
 | `security-docs/infrastructure-security.md` | Writing IaC, Docker, Kubernetes, or CI/CD configuration |
 | `security-docs/dependency-security.md` | Adding, updating, or auditing dependencies or packages |
 | `security-docs/yaml-security.md` | Writing or parsing any `.yaml` or `.yml` file |
@@ -262,7 +262,19 @@ At the end of a task, check whether one of these occurred:
 - **ALWAYS** test changed code examples (syntax, current library versions, behaviour) and run the
   Markdown lint before committing.
 - **ALWAYS** describe the origin in the commit message or pull request ("learned while …") without
-  personal, customer or confidential project data.
+  personal, customer or confidential project data, and without infrastructure details —
+  "learned while hardening SMB on a file server", not which device, product or incident it was.
+- **ALWAYS** keep contributions generic: rule text, examples, commit messages, pull requests and
+  issues must not allow conclusions about the maintainer's or a project's environment. Leave out
+  vendor and product names tied to the origin, versions, hostnames, address ranges, share and
+  account names, and the state before the fix ("was disabled", "was reachable"). Name a vendor or
+  product only where the rule itself is specific to it.
+- **NEVER** describe a weakness of an own environment in a public contribution while it is still
+  open. Publish the learning after the fix — and even then without saying where it occurred.
+- **ALWAYS** review this wording before pushing: published text cannot be fully withdrawn (pull
+  request descriptions keep an edit history, force-pushed commits stay reachable from the pull
+  request). If something slipped through: neutralise the description, delete the old revision
+  from its edit history, and squash-merge with a neutral commit message.
 
 ---
 
