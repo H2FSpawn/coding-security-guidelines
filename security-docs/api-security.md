@@ -557,6 +557,37 @@ app.use((err, req, res, next) => {
 });
 ```
 
+### 12.1 Consuming APIs — check the status before the body (CWE-754)
+
+An expired token, a missing permission or a rate limit often comes back as `401`, `403` or `429`
+with an empty or unexpected body. Code that only parses the body reads that as "no data" — a sync
+silently stops, a monitoring check stays green, a log reader reports "nothing new".
+
+- **ALWAYS** check the HTTP status of every response before using its body — `fetch` does not throw
+  on `4xx`/`5xx`.
+- **NEVER** treat an error response as an empty result: fail with an error that names the status,
+  and log status and endpoint — not the token or the response body.
+- **ALWAYS** handle an expired session explicitly: refresh the token once and retry, or fail —
+  never keep running on an empty result.
+
+```javascript
+// ✅ DO — an error status fails loudly (Node.js 18+, browsers)
+async function fetchEntries(url, token) {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) {
+    throw new Error(`GET ${new URL(url).pathname} failed: HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+// ❌ DON'T — an expired token (401, empty body) looks like "no new entries"
+async function fetchEntriesUnchecked(url, token) {
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const text = await res.text();
+  return text ? JSON.parse(text) : [];
+}
+```
+
 ---
 
 ## 13. AI-ASSISTED CODE — API SPECIFIC
@@ -583,6 +614,7 @@ app.use((err, req, res, next) => {
 | No rate limiting on auth/sensitive endpoints | Brute force, DoS (CWE-770) |
 | Raw ORM objects in API responses | Sensitive field exposure (CWE-213) |
 | Stack traces or DB errors in responses | Information disclosure (CWE-209) |
+| Using a response body without checking the status | Expired credentials silently read as "no data" (CWE-754) |
 | `Access-Control-Allow-Origin: *` with credentials | CORS misconfiguration |
 | GraphQL introspection enabled in production | Schema enumeration |
 | No query depth/complexity limits in GraphQL | DoS via nested queries |
