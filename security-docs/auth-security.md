@@ -478,6 +478,9 @@ public async Task<IActionResult> DeleteUser(Guid id, [FromQuery] bool isAdmin)
 - **NEVER** store access tokens or refresh tokens in `localStorage` — use `HttpOnly` cookies.
 - **ALWAYS** use short-lived access tokens (15 minutes) with refresh token rotation.
 - **ALWAYS** validate the redirect URI against a strict allowlist — never allow open redirects.
+- **ALWAYS** register only the redirect URIs a client actually uses and remove stale ones (old app
+  schemes, `localhost` development URIs) — every registered URI is a place where an authorization
+  code can be delivered. Keep development and production clients separate.
 
 ```javascript
 // ✅ DO — PKCE Authorization Code Flow (Node.js)

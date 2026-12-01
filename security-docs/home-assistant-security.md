@@ -10,7 +10,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · GDPR
 > Global security rules always apply — see `security.md`. YAML rules: `yaml-security.md`;
 > custom integration code: `python-security.md`.
 > Configuration keys were checked against the Home Assistant source code; re-check them after
-> major releases. Last reviewed: 2026-11-28
+> major releases. Last reviewed: 2026-12-01
 
 ---
 
@@ -220,6 +220,10 @@ secret. Add-ons run as containers — some with host network or full hardware ac
 - **NEVER** expose the broker (1883/8883) or bridge web interfaces (e.g., Zigbee2MQTT frontend) to the internet.
 - **ALWAYS** prefer local control over cloud control where the device supports it; document which
   devices depend on which cloud and what happens when that cloud is unavailable.
+- **ALWAYS** monitor the availability of security-relevant sensors (smoke, water, door, motion) and
+  integrations, not only their events: a device that lost its connection or an integration whose
+  authentication expired often keeps showing its last value. Alert when a device has not reported
+  within its expected interval or an integration requires re-authentication.
 
 ```conf
 # ✅ DO — Mosquitto: no anonymous access, password file, per-client ACLs
@@ -238,6 +242,9 @@ acl_file /mosquitto/config/acl
   and test a restore.
 - **ALWAYS** keep Home Assistant, the operating system and add-ons updated; read breaking changes
   before updating and take a backup first.
+- **ALWAYS** flash device and adapter firmware from a file verified against the publisher's release
+  checksum or signature — not from download lists that the flashing tool resolves at runtime from a
+  mutable branch. Back up the configuration first and record the old and new version.
 
 ---
 
