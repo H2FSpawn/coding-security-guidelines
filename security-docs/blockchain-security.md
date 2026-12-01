@@ -13,7 +13,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25 · GD
 > of keys used by developers and operators. Smart-contract code itself is covered by
 > `smart-contract-security.md`.
 > These rules are technical security guidance — not financial, legal or tax advice.
-> Last reviewed: 2026-11-28
+> Last reviewed: 2026-12-01
 
 ---
 
@@ -500,8 +500,20 @@ Most losses do not come from stolen keys but from users signing something they d
   `setApprovalForAll` can hand over the full balance without an on-chain transaction from you.
 - **ALWAYS** check the EIP-712 domain (name, chain ID, verifying contract) against the expected values.
 - **NEVER** sign messages on sites reached via ads, direct messages, airdrop announcements or AI answers.
+- **ALWAYS** open dApps from bookmarks or a verified list of URLs — never from search results (ads
+  imitate official sites), e-mail or social-media links.
+- **ALWAYS** use a dedicated browser profile for signing, with no extensions other than the wallet —
+  extensions can read and alter page content and transaction requests.
 - **ALWAYS** use a separate wallet with limited funds for interacting with new or unaudited contracts.
-- **ALWAYS** review and revoke outdated token approvals regularly.
+- **NEVER** grant an unlimited token approval when a dApp requests one — edit the amount to what the
+  transaction needs, or reject. A signature on a hardware wallet does not limit what an approval allows.
+- **ALWAYS** review and revoke outdated token approvals regularly — via the token-approval checker of
+  the chain's block explorer or a widely used revocation tool, reached through a verified URL. Fake
+  revocation sites are a common lure; a revocation is itself a transaction, verify it on the device.
+- **ALWAYS** send a small test transfer first when sending to an address for the first time, and
+  confirm its arrival before sending the rest.
+- **NEVER** interact with tokens or NFTs you did not request (airdrop spam) — do not sell, approve or
+  transfer them, and do not open the links in their names or metadata; hide them in the wallet instead.
 
 ### 9.4 Applications that build transactions
 

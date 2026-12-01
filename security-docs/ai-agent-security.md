@@ -9,7 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 for LLM Application
 > suggested by an AI is added, or when the agent processes content from untrusted sources
 > (web pages, issues, pull requests, third-party repositories, downloaded files).
 > The core agent rules in `security.md` Section 2.4 always apply.
-> Last reviewed: 2026-11-28
+> Last reviewed: 2026-12-01
 
 ---
 
@@ -182,7 +182,10 @@ descriptions are read by the model, which makes them a prompt-injection channel 
 - **NEVER** let a CI agent act on content from forks or external contributors with write
   credentials in scope (pull-request injection).
 - **ALWAYS** enforce branch protection and required human review on the server side — agent
-  configuration on a developer machine is not a control the repository can rely on.
+  configuration on a developer machine is not a control the repository can rely on. Where the
+  platform plan does not offer branch protection, follow the compensating measures in
+  `infrastructure-security.md` Section 11 and treat every agent push to the default branch as
+  requiring explicit confirmation.
 
 ---
 

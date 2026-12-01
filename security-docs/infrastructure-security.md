@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when infrastructure code is in scope:
 > Terraform, Bicep, CloudFormation, Ansible, cloud console configurations (Azure / AWS / GCP),
 > network architecture, TLS/PKI, firewall rules, or cloud IAM.
-> Global security rules always apply — see `security.md`. Last reviewed: 2026-11-28
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-01
 
 ---
 
@@ -511,6 +511,7 @@ resource "azurerm_monitor_activity_log_alert" "public_storage" {
 - Require **manual approval gates** before `terraform apply` in production.
 - Store pipeline secrets in the platform secret store — **NEVER** in pipeline YAML or environment variables visible in logs.
 - Enable **branch protection** — require PR reviews and passing security scans before merge.
+- If the platform plan does not offer branch protection, **document the gap** and add compensating measures: a local `pre-push` hook that blocks pushes to the protected branch (it only covers machines where it is installed and is bypassed with `--no-verify` — a guard rail, not a control), the smallest possible set of accounts with write access, and a manual approval step before deploys where the platform offers one.
 - Run **Checkov** / **Trivy** on every PR — fail on High/Critical IaC findings.
 - Locally installed plugins, collections or packages can hide failures that a clean CI runner reports. **Reproduce CI conditions locally** before trusting a green local run (e.g., an empty `HOME` or a fresh container).
 - **Test and lint with the tool versions production runs** (interpreter, automation engine, runtime). Record the production versions next to the pipeline; a green run on newer tooling does not prove the code works on the older one.

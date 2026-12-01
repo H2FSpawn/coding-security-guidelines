@@ -408,6 +408,12 @@ ENTRYPOINT ["/venv/bin/python3", "server.py"]
   (compare `gh api repos/<owner>/<repo>/dependency-graph/sbom` with `package-lock.json`). The reverse
   also happens — run `npm audit` (or the ecosystem's scanner) as well, it can report advisories the
   stale graph does not show.
+- **ALWAYS** verify that an update actually resolves the advisory: check the resolved version of the
+  vulnerable package in the lock-file diff — a bump of the direct dependency often leaves a vulnerable
+  transitive version in place. The alert is resolved only when the lock file no longer contains an
+  affected version.
+- **ALWAYS** configure a cooldown (Section 4.2) in the update tool. Without configuration, Dependabot
+  waits only 3 days; security updates are not delayed by its cooldown.
 
 ```yaml
 # ✅ DO — Dependabot configuration (.github/dependabot.yml)
@@ -418,6 +424,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 30  # Section 4.2 — security updates are not delayed by the cooldown
     open-pull-requests-limit: 10
     groups:
       patch-updates:
@@ -431,17 +439,23 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 30
     open-pull-requests-limit: 5
 
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 30
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 30
 ```
 
 ```jsonc
