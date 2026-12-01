@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when dependency management,
 > package installation, supply chain security, or third-party library
 > usage is in scope.
-> Global security rules always apply — see `security.md`. Last reviewed: 2026-11-28
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-01
 > Applies to all package ecosystems: npm, pip, NuGet, Composer, Maven,
 > Gradle, Go modules, Cargo, and RubyGems.
 
@@ -252,19 +252,36 @@ still not do what its function names suggest. Two examples found while testing t
 Most malicious releases are detected and removed within days. A cooldown keeps them out of your
 build — but only if it also covers the packages your dependencies pull in.
 
-- **ALWAYS** prefer versions that have been public for a while (e.g., 30 days) unless a newer
-  release fixes a vulnerability that affects you.
+- **ALWAYS** prefer versions that have been public for a while (e.g., 30 days) — exceptions only
+  for security fixes, under the conditions below.
 - **ALWAYS** enforce the cooldown with the package manager where it is supported — pinning only
   your direct dependencies leaves transitive ones unrestricted.
 - **ALWAYS** review the lock-file diff before committing: which packages are new, which versions
   changed, and when they were published.
 
+**Security fixes.** A fix for a vulnerability that affects the project may skip or shorten the
+cooldown — leaving a known, exploitable hole open for weeks is the greater risk. Urgency is also a
+common pretext for malicious releases, so the exception has conditions:
+
+- **ALWAYS** confirm the vulnerability through an independent source (CVE/NVD, GitHub Security
+  Advisory, vendor advisory) — the release notes of the new version alone are not enough.
+- **ALWAYS** check that the release comes from the known maintainer through the official channel,
+  with signature or provenance where the ecosystem provides it.
+- **ALWAYS** adopt only the smallest version that contains the fix — not an unrelated major upgrade
+  — and look at the diff where feasible: it should contain the fix, not unrelated new code.
+- Prefer a temporary mitigation (disable the affected feature, restrict access, change
+  configuration) if one exists, and let the patch follow on the regular cooldown.
+- If the vulnerability is actively exploited and the affected component is reachable (e.g., listed
+  in the CISA KEV catalog), patch immediately — the checks above still apply.
+- **ALWAYS** record in the pull request why the cooldown was skipped and which advisory justified it.
+
 | Ecosystem | Cooldown mechanism |
 | --- | --- |
 | npm | `min-release-age=<days>` in the project `.npmrc` (tested with npm 11.11), or `npm install --before=<date>` per command — the two options are mutually exclusive |
-| pnpm | `minimumReleaseAge` setting |
-| uv | `--exclude-newer <date>` or `exclude-newer` in `pyproject.toml` |
-| pip, Poetry | No built-in cooldown — pin direct dependencies and review upload dates of every changed package in the lock-file diff |
+| pnpm | `minimumReleaseAge` setting, in minutes (30 days = `43200`); exceptions via `minimumReleaseAgeExclude` |
+| uv | `exclude-newer` in `pyproject.toml` or `--exclude-newer` — a timestamp or a relative duration such as `"30 days"` |
+| pip | `--uploaded-prior-to P<days>D` (tested with pip 26.2) — only effective with indexes that publish upload times, such as PyPI |
+| Poetry | No built-in cooldown — pin direct dependencies and review upload dates of every changed package in the lock-file diff |
 
 Check the current documentation of your package manager before relying on these options.
 
@@ -434,6 +451,10 @@ updates:
   "extends": ["config:recommended", "security:openssf-scorecard"],
   "schedule": ["every monday"],
   "prConcurrentLimit": 10,
+  // Cooldown (Section 4.2). Renovate's default vulnerabilityAlerts configuration sets
+  // minimumReleaseAge to null, so fixes for reported vulnerabilities are proposed immediately —
+  // review them against the security-fix conditions in Section 4.2 before merging.
+  "minimumReleaseAge": "30 days",
   "vulnerabilityAlerts": {
     "enabled": true,
     "labels": ["security"],
