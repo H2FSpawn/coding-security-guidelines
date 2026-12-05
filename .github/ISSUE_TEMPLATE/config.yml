@@ -1,0 +1,6 @@
+# Issue chooser: adds the private reporting route next to the issue forms.
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security-relevant finding privately
+    url: https://github.com/H2FSpawn/coding-security-guidelines/security/advisories/new
+    about: Guidance that leads to vulnerable code, outdated cryptography or leaked data (see SECURITY.md).

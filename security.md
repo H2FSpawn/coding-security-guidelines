@@ -258,6 +258,7 @@ At the end of a task, check whether one of these occurred:
 | --- | --- |
 | The developer maintains the guidelines repository or an own fork of it | Apply it there, then update the `.security` submodule in the consuming projects |
 | The project uses someone else's guidelines repository | Propose it upstream as an issue or pull request — security-relevant findings privately as described in that repository's `.github/SECURITY.md`. Until it is accepted, record the project-specific deviation in the project's own `CLAUDE.md` |
+| The guidelines are used as a skill (chat app or agent without access to the repository) | Give the developer the proposal as text to submit through the repository's issue form — security-relevant findings privately as described in `.github/SECURITY.md`. Never submit it yourself and never put the text into a URL |
 
 - **ALWAYS** test changed code examples (syntax, current library versions, behaviour) and run the
   Markdown lint before committing.

@@ -1,0 +1,68 @@
+# Issue form for suggested rule changes. Security-relevant findings are reported privately
+# (see .github/SECURITY.md and config.yml in this folder).
+name: Guideline improvement
+description: Suggest a missing, wrong, outdated or unclear rule or example.
+title: "[Improvement] "
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping to improve the guidelines. An AI assistant using the guidelines may
+        have prepared a draft for you: please read it before you paste it here.
+
+        **This issue is public.** Leave out anything that tells others about your environment:
+        names of your employer, customers, products or vendors where the finding came from,
+        hostnames, IP addresses, versions, account names, and weaknesses that are not fixed yet.
+
+        **Security-relevant findings** (guidance that leads to vulnerable code, outdated
+        cryptography, examples that only look protective, leaked secrets or personal data) are
+        reported privately instead: see the link "Report a security-relevant finding privately".
+  - type: input
+    id: location
+    attributes:
+      label: File and section
+      placeholder: security-docs/python-security.md, Section 3
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of change
+      options:
+        - Missing rule
+        - Wrong or outdated rule
+        - Unclear wording
+        - Code example does not work
+        - New language or topic
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is the problem?
+      description: What happened or what is missing, described in general terms.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested wording
+      description: The rule or example as you would like to see it.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source
+      description: Standard, advisory, official documentation or test result that supports the change.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: The text contains no details about my environment (see the note at the top).
+          required: true
+        - label: This is not a security-relevant finding that should be reported privately.
+          required: true

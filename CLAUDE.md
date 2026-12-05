@@ -21,5 +21,8 @@ The instruction file for **projects that use** these guidelines is `templates/CL
   warnings are fixed, not ignored.
 - Never create paths that differ only in letter case — `security.md` and `.github/SECURITY.md` must
   stay where they are.
+- `skill/SKILL.md` is the entry point of the skill package. When you move or rename `security.md`,
+  files in `security-docs/` or sections it refers to, update it, and run
+  `scripts/build-skill.sh v2026.01.01 /tmp/skill-check` to check the package.
 - Update the "Last reviewed" date in files whose content you reviewed.
 - Describe the reason and the source (standard, advisory, documentation, test result) in the commit message.

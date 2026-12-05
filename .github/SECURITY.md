@@ -42,12 +42,15 @@ This is a small, volunteer-maintained project. On a best-effort basis:
 
 ## Supported versions
 
-Only the current state of the `main` branch is maintained. Projects that include these guidelines as
+Only the current state of the `main` branch and the newest skill package on the releases page are
+maintained. Projects that include these guidelines as
 a Git submodule should update it regularly:
 
 ```bash
 git submodule update --remote .security
 ```
+
+Users of the skill package replace it with the newest release.
 
 ## Out of scope
 
