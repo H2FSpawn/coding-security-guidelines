@@ -1,5 +1,7 @@
 # Getting started
 
+[Deutsche Fassung](getting-started.de.md)
+
 This guide explains how to give your AI assistant these security guidelines. It is written for
 everyone, including people who do not develop software for a living. No programming knowledge is
 needed for the chat apps.

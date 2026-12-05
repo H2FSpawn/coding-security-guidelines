@@ -7,6 +7,7 @@ Aligned with IEC 62443 · EU AI Act · CRA · NIS2 · GDPR.
 these rules to your AI assistant: Claude, ChatGPT or Gemini (as a skill package from the
 [releases page](https://github.com/H2FSpawn/coding-security-guidelines/releases)) or a coding agent in
 your editor (as a submodule, described below).
+German version: [docs/getting-started.de.md](docs/getting-started.de.md).
 
 ---
 
@@ -21,6 +22,7 @@ coding-security-guidelines/
 ├── skill/SKILL.md                # Entry point of the skill package for chat apps and agents
 ├── scripts/build-skill.sh        # Builds and checks the skill package (ZIP + SHA-256)
 ├── docs/getting-started.md       # Installation guide for all apps, written for non-specialists
+├── docs/getting-started.de.md    # The same guide in German
 ├── .github/SECURITY.md           # How to report a vulnerability in these guidelines
 ├── .github/workflows/            # Markdown lint; skill package build and release on version tags
 ├── .github/ISSUE_TEMPLATE/       # Issue form for improvements, link to private reporting
