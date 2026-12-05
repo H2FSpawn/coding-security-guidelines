@@ -1,0 +1,229 @@
+# Erste Schritte
+
+[English version](getting-started.md)
+
+Diese Anleitung erklärt, wie Sie Ihrem KI-Assistenten diese Sicherheitsrichtlinien mitgeben. Sie ist
+für alle geschrieben, auch für Menschen, die nicht beruflich Software entwickeln. Für die Chat-Apps
+sind keine Programmierkenntnisse nötig.
+
+Die Menünamen der Apps sind hier so angegeben, wie sie in der englischen Oberfläche heißen (geprüft im
+Dezember 2026). In der deutschen Oberfläche können sie übersetzt sein; die verlinkten Hilfeseiten der
+Anbieter zeigen den aktuellen Stand.
+
+---
+
+## 1. Was das ist und was es bewirkt
+
+KI-Assistenten schreiben Code und Konfigurationen schnell, aber nicht immer sicher. Dieses Repository
+ist eine Sammlung von Sicherheitsregeln: keine Passwörter im Code, jede Eingabe prüfen, richtig
+verschlüsseln, personenbezogene Daten schützen und vieles mehr. Kennt Ihr Assistent diese Regeln,
+hält er sich bei der Arbeit daran und sagt Ihnen, wenn sich etwas nicht sicher umsetzen lässt.
+
+Was es **nicht** leistet: Es macht Ihre Software nicht von sich aus gesetzeskonform, es ist keine
+Rechtsberatung, und es ersetzt nicht die Prüfung durch einen Menschen, der sich mit Sicherheit
+auskennt.
+
+---
+
+## 2. Welcher Weg passt zu Ihnen
+
+| Sie arbeiten mit | Sie nutzen | Abschnitt |
+| --- | --- | --- |
+| Claude im Browser oder in der Desktop-App | das Skill-Paket | [4](#4-claude-web-und-desktop-app) |
+| ChatGPT | das Skill-Paket oder ein Projekt | [5](#5-chatgpt) |
+| Gemini im Browser oder in der Mac-App | das Skill-Paket | [6](#6-gemini) |
+| Einem KI-Agenten im Code-Editor (Claude Code, GitHub Copilot in VS Code, Codex, …) | die Richtlinien im Projekt | [7](#7-code-editoren-und-coding-agenten) |
+
+Ein **Skill** ist ein Ordner mit Anweisungen, den ein KI-Assistent liest, wenn eine Aufgabe ihn
+braucht. Claude, ChatGPT, Gemini und viele Programmierwerkzeuge verstehen dasselbe Skill-Format. Ein
+Paket funktioniert deshalb in allen.
+
+---
+
+## 3. Skill-Paket herunterladen und prüfen
+
+1. Öffnen Sie die [Releases-Seite](https://github.com/H2FSpawn/coding-security-guidelines/releases)
+   dieses Repositorys. Ein *Release* ist eine veröffentlichte, nummerierte Version.
+2. Laden Sie beim neuesten Release zwei Dateien herunter:
+   - `coding-security-guidelines-<Version>.zip` — das Skill-Paket
+   - `coding-security-guidelines-<Version>.zip.sha256` — seine Prüfsumme
+3. Prüfen Sie die Prüfsumme. Sie ist ein Fingerabdruck der Datei: Stimmt sie überein, ist die Datei
+   genau die veröffentlichte und wurde unterwegs weder verändert noch beschädigt. Öffnen Sie ein
+   Terminal im Download-Ordner und führen Sie den Befehl für Ihr System aus:
+
+   ```bash
+   # macOS und Linux — gibt "OK" aus, wenn die Datei unverändert ist
+   shasum -a 256 -c coding-security-guidelines-*.zip.sha256
+   ```
+
+   ```powershell
+   # Windows PowerShell — den ausgegebenen Wert mit dem ersten Wort in der .sha256-Datei vergleichen
+   Get-FileHash -Algorithm SHA256 .\coding-security-guidelines-*.zip
+   ```
+
+   Weichen die Werte ab, verwenden Sie die Datei nicht und laden Sie sie erneut von der
+   Releases-Seite herunter.
+
+Laden Sie das Paket nur von der Releases-Seite dieses Repositorys. Kopien von anderen Stellen können
+verändert sein.
+
+**Entpacken Sie die Datei nicht** für die Chat-Apps — sie erwarten die ZIP-Datei so, wie sie ist.
+
+---
+
+## 4. Claude (Web und Desktop-App)
+
+In allen Tarifen verfügbar (Stand Dezember 2026). Skills brauchen eingeschaltete Code-Ausführung.
+
+1. Code-Ausführung einschalten: **Settings → Capabilities**, Option „Create and edit files“ (ältere
+   Ansicht: „Code execution and file creation“). In Team- und Enterprise-Tarifen muss eventuell
+   zuerst ein Owner Skills und Code-Ausführung für die Organisation erlauben.
+2. **Customize → Skills** öffnen, auf **+** klicken, dann **Create skill → Upload a skill**.
+3. Die ZIP-Datei aus Schritt 3 auswählen.
+4. Prüfen, dass der Skill in der Liste eingeschaltet ist.
+
+Quelle: [Using skills in Claude](https://support.claude.com/en/articles/12512180-using-skills-in-claude).
+
+---
+
+## 5. ChatGPT
+
+### Mit Skills (Tarife Business, Enterprise, Edu und Healthcare)
+
+Stand Dezember 2026. Eventuell muss die Administration Ihres Workspace das Hochladen von Skills
+erlauben.
+
+1. In der Seitenleiste **Plugins → Plugin Directory** öffnen, dann den Reiter **Skills**.
+2. **Add → Upload from your computer** wählen und die ZIP-Datei auswählen.
+3. ChatGPT prüft den Skill zuerst. Die meisten Skills sind direkt nach der Prüfung nutzbar; manche
+   werden als „Needs Review“ markiert und sind erst nach einer zusätzlichen Prüfung verwendbar.
+
+Quelle: [Skills in ChatGPT](https://help.openai.com/en/articles/20001066-skills-in-chatgpt).
+
+### Ohne Skills (andere Tarife): ein Projekt nutzen
+
+Hat Ihr Tarif keine Skills, erreichen Sie mit einem ChatGPT-Projekt etwas Ähnliches, mit einem
+Unterschied: Der Assistent durchsucht die Dateien nach passenden Stellen, statt die richtige Datei
+ganz zu lesen. Er kann deshalb gelegentlich eine Regel übersehen.
+
+1. Das Paket auf dem Computer entpacken.
+2. In ChatGPT ein Projekt anlegen und `security.md` sowie die Dateien aus `security-docs/` hochladen,
+   die zu Ihrer Arbeit passen (die Tabelle in Abschnitt 7 von `security.md` zeigt, welche Datei welches
+   Thema abdeckt).
+3. Diesen Text in die Projektanweisungen kopieren:
+
+   ```text
+   Wende bei jeder Aufgabe mit Code, Skripten, Konfiguration oder Systementwurf die
+   Sicherheitsregeln aus den hochgeladenen Dateien an: security.md gilt immer, die anderen Dateien
+   je nach Thema (siehe Abschnitt 7 von security.md). Lässt sich eine Regel nicht einhalten, nenne
+   sie und den Grund. Nenne die Dateien, die du verwendet hast.
+   ```
+
+---
+
+## 6. Gemini
+
+Verfügbar in der Gemini-Web-App (gemini.google.com) und in der Gemini-App für Mac, für Nutzerinnen
+und Nutzer ab 18 Jahren (Stand Dezember 2026). In der Smartphone-App ist das Hochladen nicht möglich.
+
+1. In der Seitenleiste **Customize** öffnen (unter **More**, falls nicht sichtbar), dann **Skills**.
+2. **Create → Upload** wählen und die ZIP-Datei auswählen.
+
+Quelle: [Create and manage skills for Gemini Apps](https://support.google.com/gemini/answer/17094296).
+
+---
+
+## 7. Code-Editoren und Coding-Agenten
+
+Für Softwareprojekte gibt es zwei Wege. Der erste wird empfohlen: Die Anweisungen werden dann in jeder
+Sitzung gelesen, ein Skill dagegen nur, wenn der Assistent entscheidet, dass er zur Aufgabe passt.
+
+### Empfohlen: die Richtlinien im Projekt
+
+Dabei werden die Richtlinien als *Git-Submodule* in Ihr Projekt eingebunden — ein Verweis auf dieses
+Repository, der im Ordner `.security/` liegt und sich mit einem Befehl aktualisieren lässt. Dazu kommt
+eine kurze Anweisungsdatei, die dem Assistenten sagt, dass er die Richtlinien lesen soll:
+
+- `CLAUDE.md` für Claude Code — Vorlage `templates/CLAUDE.md` kopieren
+- `AGENTS.md` für GitHub Copilot, Codex und andere Agenten, die diese Datei lesen — Vorlage
+  `templates/AGENTS.md` kopieren
+
+Die Befehle stehen im [README](../README.md#adding-to-a-new-project) (auf Englisch).
+
+### Alternative: der Skill-Ordner
+
+Das Paket entpacken und den Ordner `coding-security-guidelines` (Namen beibehalten) in den
+Skill-Ordner Ihres Werkzeugs legen. Ein Ordner im Projekt gilt für dieses Projekt, ein Ordner in Ihrem
+Benutzerverzeichnis für alle Ihre Projekte.
+
+| Werkzeug | Im Projekt | Für alle Ihre Projekte |
+| --- | --- | --- |
+| Claude Code | `.claude/skills/` | `~/.claude/skills/` |
+| GitHub Copilot (VS Code, CLI, Cloud-Agent) | `.github/skills/` | `~/.copilot/skills/` |
+| Codex und andere Werkzeuge nach dem offenen Standard | `.agents/skills/` | `~/.agents/skills/` |
+
+Quellen: [Claude Code skills](https://code.claude.com/docs/en/skills),
+[Agent Skills in VS Code](https://code.visualstudio.com/docs/agent-customization/agent-skills),
+[Adding skills for GitHub Copilot](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills).
+
+---
+
+## 8. Prüfen, ob es wirkt
+
+Bitten Sie Ihren Assistenten um etwas Kleines, zum Beispiel: *„Schreib ein Python-Skript, das einen
+Benutzernamen von der Kommandozeile liest und ihn in einer Datenbank sucht.“* Am Ende der Antwort
+sollte eine Zeile stehen, die die verwendeten Richtliniendateien nennt, und der Code sollte zum
+Beispiel Parameter verwenden, statt den Benutzernamen direkt in die Datenbankabfrage einzufügen.
+
+Scheint der Assistent die Richtlinien nicht zu nutzen, sprechen Sie sie direkt an: *„Nutze den Skill
+coding-security-guidelines.“*
+
+---
+
+## 9. Auf dem neuesten Stand bleiben
+
+Die Richtlinien ändern sich, wenn neue Risiken oder bessere Vorgehensweisen bekannt werden. Um über
+neue Versionen informiert zu werden, klicken Sie oben in diesem Repository auf GitHub auf
+**Watch → Custom → Releases** (dafür ist ein kostenloses GitHub-Konto nötig). Bei einer neuen Version
+das Paket erneut herunterladen und prüfen (Abschnitt 3) und den alten Skill in Ihrer App ersetzen.
+
+---
+
+## 10. Die Richtlinien verbessern
+
+Bemerkt der Assistent, dass eine Regel fehlt, falsch oder veraltet ist, bietet er Ihnen einen Entwurf
+für eine Verbesserung an. Er kann ihn nicht selbst absenden — Sie entscheiden.
+
+- **Normale Verbesserungen:** das
+  [Issue-Formular](https://github.com/H2FSpawn/coding-security-guidelines/issues/new?template=guideline-improvement.yml)
+  öffnen und den Entwurf einfügen. Das Formular ist auf Englisch; Beiträge auf Deutsch sind willkommen.
+- **Sicherheitsrelevante Funde** (eine Regel, die zu verwundbarem Code führt, veraltete
+  Verschlüsselung, offengelegte Daten): vertraulich melden, wie in [SECURITY.md](../.github/SECURITY.md)
+  beschrieben, nicht als Issue.
+
+Issues sind öffentlich. Entfernen Sie vor dem Absenden alles, was anderen etwas über Ihre Umgebung
+verrät: Namen von Firmen, Kunden oder Produkten, Servernamen, IP-Adressen, Versionen, Kontonamen und
+jede Schwachstelle, die noch nicht behoben ist.
+
+---
+
+## 11. Ihre Daten
+
+Das Skill-Paket enthält nur den öffentlichen Richtlinientext. Wenn Sie es hochladen, geben Sie nichts
+über sich preis. Was Sie in die Chat-App eingeben, verarbeitet der jeweilige Anbieter nach seinen
+Bedingungen. Fügen Sie keine Passwörter, Schlüssel, personenbezogenen Daten anderer oder vertraulichen
+Inhalte in einen Chat ein — ob mit oder ohne diese Richtlinien.
+
+---
+
+## 12. Begriffe in dieser Anleitung
+
+| Begriff | Bedeutung |
+| --- | --- |
+| Repository (Repo) | Ein Projektordner auf GitHub mit seiner vollständigen Geschichte |
+| Release | Eine veröffentlichte, nummerierte Version mit Dateien zum Herunterladen |
+| Skill | Ein Ordner mit Anweisungen, den ein KI-Assistent lädt, wenn eine Aufgabe ihn braucht |
+| ZIP | Eine einzelne Datei, die einen ganzen Ordner gepackt enthält |
+| Prüfsumme (SHA-256) | Ein Fingerabdruck einer Datei; er ändert sich, sobald sich ein einziges Byte ändert |
+| Submodule | Ein Verweis von einem Git-Repository auf ein anderes, abgelegt in einem Ordner |
+| Issue | Ein öffentliches Ticket auf GitHub für Fragen und Vorschläge |

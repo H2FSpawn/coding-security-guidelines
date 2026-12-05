@@ -1,0 +1,51 @@
+# Builds and checks the Agent Skill package on every pull request and push to main.
+# On a version tag (v2026.12.05) it also publishes the ZIP and its SHA-256 file as a GitHub release.
+# Actions are pinned to full commit SHAs (dependency-security.md Section 4); Dependabot updates them.
+# The release uses the preinstalled gh CLI instead of a third-party release action (fewer dependencies).
+name: Skill package
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and check the package
+        run: scripts/build-skill.sh "v$(date -u +%Y.%m.%d)" dist
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # only this job may create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the package for this tag
+        env:
+          TAG: ${{ github.ref_name }}   # passed as data, validated by the build script
+        run: scripts/build-skill.sh "$TAG" dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* \
+            --verify-tag \
+            --title "Skill package $TAG" \
+            --notes "Agent Skill package of the guidelines. Installation and checksum check: docs/getting-started.md"

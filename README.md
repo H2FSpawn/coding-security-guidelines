@@ -1,7 +1,13 @@
 # coding-security-guidelines
 
-Centrally managed security guidelines for AI-assisted development with Claude Code.
+Centrally managed security guidelines for AI-assisted development.
 Aligned with IEC 62443 · EU AI Act · CRA · NIS2 · GDPR.
+
+**New here?** [docs/getting-started.md](docs/getting-started.md) explains in plain language how to give
+these rules to your AI assistant: Claude, ChatGPT or Gemini (as a skill package from the
+[releases page](https://github.com/H2FSpawn/coding-security-guidelines/releases)) or a coding agent in
+your editor (as a submodule, described below).
+German version: [docs/erste-schritte.md](docs/erste-schritte.md).
 
 ---
 
@@ -11,9 +17,15 @@ Aligned with IEC 62443 · EU AI Act · CRA · NIS2 · GDPR.
 coding-security-guidelines/
 ├── security.md                   # Main entry point — always loaded first
 ├── CLAUDE.md                     # Instructions for working on this repository
-├── templates/CLAUDE.md           # Instruction file to copy into projects
+├── templates/CLAUDE.md           # Instruction file to copy into projects (Claude Code)
+├── templates/AGENTS.md           # Same for agents that read AGENTS.md (Copilot, Codex, …)
+├── skill/SKILL.md                # Entry point of the skill package for chat apps and agents
+├── scripts/build-skill.sh        # Builds and checks the skill package (ZIP + SHA-256)
+├── docs/getting-started.md       # Installation guide for all apps, written for non-specialists
+├── docs/erste-schritte.md        # The same guide in German
 ├── .github/SECURITY.md           # How to report a vulnerability in these guidelines
-├── .github/workflows/            # Markdown lint on every push and pull request
+├── .github/workflows/            # Markdown lint; skill package build and release on version tags
+├── .github/ISSUE_TEMPLATE/       # Issue form for improvements, link to private reporting
 ├── .github/dependabot.yml        # Keeps pinned GitHub Actions up to date
 ├── LICENSE                       # CC BY 4.0 (text)
 ├── LICENSE-CODE                  # MIT-0 (code examples)
@@ -54,6 +66,13 @@ the ones relevant to the current task. The full mapping is defined in Section 7 
 
 ## How it works
 
+There are two ways to use the guidelines:
+
+- **In software projects** (recommended for coding agents): as a Git submodule plus an instruction
+  file that the agent reads in every session. This section and the next describe it.
+- **In chat apps and as a skill**: as a skill package built from this repository and published on
+  the releases page. See [docs/getting-started.md](docs/getting-started.md).
+
 This repo is embedded into projects as a **Git Submodule** under `.security/`.
 Each project has a `CLAUDE.md` in its root that instructs Claude Code to read
 `.security/security.md` first, then load additional files based on what is in scope.
@@ -75,6 +94,9 @@ git push
 ```
 
 ### 2. Add the security block to your project's `CLAUDE.md`
+
+For agents that read `AGENTS.md` instead (GitHub Copilot, Codex and others), use
+`templates/AGENTS.md` the same way.
 
 If no `CLAUDE.md` exists yet, create one in the project root:
 
@@ -145,6 +167,18 @@ git push
 Changes are not automatically propagated to existing projects —
 run `git submodule update --remote .security` in each project when ready.
 
+### Publishing a skill package
+
+Push a version tag named after the date (`v2026.12.05`, a fourth number for a second release on the
+same day). The workflow `.github/workflows/skill-package.yml` builds the package with
+`scripts/build-skill.sh`, checks it against the upload rules of the apps, and publishes the ZIP and
+its SHA-256 file as a release. The build is reproducible: the same commit and version always give
+the same checksum.
+
+```bash
+git tag v2026.12.05 && git push origin v2026.12.05
+```
+
 ### Learnings from project work
 
 When work in a project reveals a missing, wrong or outdated rule, Claude Code proposes an update at
@@ -160,7 +194,7 @@ else's repository, contribute instead (see below).
 - **Security-relevant findings** — guidance that leads to vulnerable code, outdated cryptography,
   examples that only look protective, leaked data: report privately as described in
   [`.github/SECURITY.md`](.github/SECURITY.md).
-- **Other improvements** — open an issue or a pull request. Please test changed examples, run the
+- **Other improvements** — use the [issue form](https://github.com/H2FSpawn/coding-security-guidelines/issues/new?template=guideline-improvement.yml) or open a pull request. Please test changed examples, run the
   Markdown lint, and name the source (standard, advisory, documentation, test result).
 - **Using a fork** — apply your own learnings there and send generally useful ones back as a pull request.
 
