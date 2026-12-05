@@ -10,7 +10,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · GDPR
 > Global security rules always apply — see `security.md`. YAML rules: `yaml-security.md`;
 > custom integration code: `python-security.md`.
 > Configuration keys were checked against the Home Assistant source code; re-check them after
-> major releases. Last reviewed: 2026-12-01
+> major releases. Last reviewed: 2026-12-05
 
 ---
 
@@ -78,12 +78,22 @@ rest_command:
   tunnel / reverse proxy with TLS — never by forwarding port 8123.
 - Behind a reverse proxy, **ALWAYS** list only the proxy's exact addresses in `trusted_proxies` — a
   broad range lets anyone in it spoof `X-Forwarded-For` and bypass IP bans.
-- **ALWAYS** enable `ip_ban_enabled` with a low `login_attempts_threshold`.
+- **ALWAYS** treat a vendor cloud remote-access service (a relay or tunnel to the login page) like a
+  forwarded port: the login page is reachable from the internet, and its hostname can be found in
+  public certificate transparency logs. Require MFA, IP bans and an alert on failed logins.
+- Before adding `trusted_proxies` for a tunnel or relay, **ALWAYS** check in the log of a failed login
+  whether the real client address already arrives. If it does, configure no proxy at all.
+- **ALWAYS** enable `ip_ban_enabled` with a low `login_attempts_threshold`. IP bans are on by default,
+  but without a threshold no address is ever banned.
+- Recent versions manage these HTTP settings in the UI (**Settings → System → Network**); after the
+  migration an `http:` block in `configuration.yaml` is ignored. **ALWAYS** verify the effective setting
+  where the system actually reads it, not only in the file you edited.
 - **ALWAYS** keep the IoT network separate: devices in their own VLAN without internet access where
   possible; Home Assistant reaches into it, devices do not reach out.
 
 ```yaml
 # ✅ DO — reverse proxy / tunnel in front, exact proxy address, IP bans
+# (YAML form of older versions; newer versions: same values in the UI, see above)
 http:
   use_x_forwarded_for: true
   trusted_proxies:
@@ -104,7 +114,11 @@ http:
 
 ## 4. USERS, AUTHENTICATION & DASHBOARDS
 
-- **ALWAYS** enable the TOTP multi-factor module and require it for every user who logs in remotely.
+- **ALWAYS** require multi-factor authentication for every user who logs in remotely. Home Assistant
+  cannot enforce MFA: the TOTP module is available by default, but each user activates it in their own
+  profile. Check every account with remote access; set "local access only" for those without MFA.
+- **ALWAYS** alert on failed logins and IP bans outside Home Assistant (e.g., a push message) — a
+  notification inside the UI is seen too late.
 - **ALWAYS** give each person their own account; use **administrator** rights only for the people who
   maintain the system.
 - **ALWAYS** set "local access only" for accounts that never need remote access (e.g., a wall panel).
@@ -116,10 +130,25 @@ http:
   devices can reach without a confirmation step or code.
 
 ```yaml
-# ✅ DO — enable TOTP as an MFA module (users then activate it in their profile)
-homeassistant:
-  auth_mfa_modules:
-    - type: totp
+# ✅ DO — push message on failed logins and IP bans (Home Assistant creates the
+# persistent notifications "http-login" and "ip-ban"; the automation reacts to them)
+automation:
+  - alias: "Failed login alert"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: persistent_notification
+        notification_id: http-login
+        update_type: [added, updated]
+      - trigger: persistent_notification
+        notification_id: ip-ban
+        update_type: [added, updated]
+    actions:
+      - action: notify.mobile_app_admin_phone
+        data:
+          title: "Home Assistant: failed login"
+          message: "{{ trigger.notification.message | truncate(200) }}"
+      - delay: "00:10:00"   # at most one message per 10 minutes
 ```
 
 ---
@@ -224,6 +253,13 @@ secret. Add-ons run as containers — some with host network or full hardware ac
   integrations, not only their events: a device that lost its connection or an integration whose
   authentication expired often keeps showing its last value. Alert when a device has not reported
   within its expected interval or an integration requires re-authentication.
+- **ALWAYS** confirm commands that change a device configuration (schedules, setpoints, modes) by
+  reading the state back: client libraries for cloud APIs do not always report a rejected command as
+  an error, and the cloud may return the old state for some seconds after a write. Retry the read with
+  increasing delays before treating the change as failed.
+- When an automation changes a device configuration temporarily, **ALWAYS** record the intended change
+  (persistently) **before** sending it, so that it is undone even if the confirmation fails or the
+  system restarts, and alert when the undo does not succeed.
 
 ```conf
 # ✅ DO — Mosquitto: no anonymous access, password file, per-client ACLs
