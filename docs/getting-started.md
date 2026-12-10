@@ -39,9 +39,15 @@ of them.
 
 1. Open the [releases page](https://github.com/H2FSpawn/coding-security-guidelines/releases) of this
    repository. A *release* is a published, numbered version.
-2. Under the newest release, download two files:
-   - `coding-security-guidelines-<version>.zip` — the skill package
-   - `coding-security-guidelines-<version>.zip.sha256` — its checksum
+2. Under the newest release, in the list *Assets*, download two files:
+   - `coding-security-guidelines-v<version>.zip` — the skill package, for example
+     `coding-security-guidelines-v2026.12.10.zip`
+   - `coding-security-guidelines-v<version>.zip.sha256` — its checksum
+
+   Do **not** use the entries *Source code (zip)* or *Source code (tar.gz)*. GitHub adds them to every
+   release; they contain the whole repository, and the skill upload rejects them ("SKILL.md file must
+   be in the top-level folder"). The skill package is the file whose name contains a "v" before the
+   version.
 3. Check the checksum. A checksum is a fingerprint of the file: if it matches, the file is exactly the
    one that was published and was not changed or damaged on the way. Open a terminal in the download
    folder and run the command for your system:
@@ -53,7 +59,7 @@ of them.
 
    ```powershell
    # Windows PowerShell — compare the printed value with the first word in the .sha256 file
-   Get-FileHash -Algorithm SHA256 .\coding-security-guidelines-*.zip
+   Get-FileHash -Algorithm SHA256 .\coding-security-guidelines-v*.zip
    ```
 
    If the values differ, do not use the file and download it again from the releases page.
