@@ -8,7 +8,8 @@ Aligned with: BSI TR-02102 · NIST FIPS 203/204/205 · IEC 62443-4-2 · CRA · O
 > TLS, chooses key lengths, or plans the migration to post-quantum cryptography.
 > It is the **single reference** for algorithms and key lengths — language files point here.
 > Key storage, rotation and secrets managers: `secrets-security.md`. Password hashing details:
-> `auth-security.md`. TLS server configuration: `network-security.md`.
+> `auth-security.md`. TLS server configuration: `network-security.md`. Disk encryption with a TPM and
+> boot-chain signing: `os-image-security.md`.
 > Aligned with BSI TR-02102-1 and TR-02102-2, version 2026-01 (January 2026); the TR gives
 > recommendations up to the end of 2032. Check the current versions once a year — key lengths,
 > algorithm lists and deadlines change. Last reviewed: 2026-11-28

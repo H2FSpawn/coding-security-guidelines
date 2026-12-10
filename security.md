@@ -26,6 +26,11 @@ All AI-generated code must comply with:
 
 - Prompts, pasted files and logs contain no personal data, secrets or confidential material.
 - Real customer or user data stays out of AI tools; use synthetic or anonymized samples instead.
+- Screenshots, exports and evidence files count as prompts. They often show names, hostnames,
+  resource IDs, bookmarks or open tabs. Capture only the region needed, cover what remains with opaque
+  boxes (blurring and pixelation can be reversed), save the result as a new file (some editors keep the
+  original pixels, e.g. CVE-2023-21036) and strip image metadata. Where text is enough, give the
+  assistant a text extract instead.
 
 ### 2.2 What comes out
 
@@ -158,6 +163,9 @@ developer's own permissions. These rules always apply; details are in `security-
 
 | Standard | Scope |
 | --- | --- |
+| **IEC 62443-2-1** | Security program requirements for IACS asset owners (operation, including physical security) |
+| **IEC 62443-3-2** | Security risk assessment for system design (zones, conduits, target security levels) |
+| **IEC 62443-3-3** | System security requirements and security levels; compensating countermeasures |
 | **IEC 62443-4-1** | Secure Development Lifecycle for IACS products |
 | **IEC 62443-4-2** | Technical security requirements for IACS components (FR1–FR7, SL1–SL4) |
 | **Privacy by Design** | All data processing features |
@@ -165,6 +173,11 @@ developer's own permissions. These rules always apply; details are in `security-
 | **CRA** | All software products with digital elements |
 | **NIS2** | Critical infrastructure cybersecurity obligations |
 | **GDPR** | All personal data processing |
+
+> IEC 62443-4-2 applies to **components**. Do not use it to justify a statement about a whole system:
+> system requirements and compensating countermeasures are argued with 3-3, operation and physical
+> security with 2-1. Clause numbers differ between editions — cite the edition you use
+> (2-1 was restructured in its 2024 edition).
 
 ---
 
@@ -225,6 +238,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | `security-docs/blockchain-security.md` | Handling wallet addresses, blockchain RPC/indexer or price APIs, token or DeFi data, crypto keys, seed phrases, or transaction signing |
 | `security-docs/cryptography-security.md` | Encrypting, signing, hashing or deriving keys; choosing algorithms or key lengths; TLS configuration; post-quantum migration |
 | `security-docs/privacy-gdpr.md` | Collecting, storing, exporting or deleting personal data; cookies or browser storage; analytics, tracking or third-party embeds; sending personal data to external services |
+| `security-docs/os-image-security.md` | Building or configuring an operating system image, bootloader, Secure Boot, firmware, disk encryption with a TPM, or an update mechanism |
 | `security-docs/home-assistant-security.md` | Home Assistant configuration, automations, dashboards, add-ons, HACS or custom integrations, MQTT, or other home automation / IoT setups |
 | `security-docs/ai-agent-security.md` | Configuring an AI agent, MCP servers, plugins or hooks; adding an AI-suggested dependency; processing untrusted content (web pages, issues, PRs, downloads) |
 | `security-docs/llm-app-security.md` | Building features on a language model: chatbots, RAG, embeddings or vector stores, tool or function calling, rendering model output, loading or hosting models |
