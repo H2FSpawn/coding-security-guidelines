@@ -44,9 +44,15 @@ Paket funktioniert deshalb in allen.
 
 1. Öffnen Sie die [Releases-Seite](https://github.com/H2FSpawn/coding-security-guidelines/releases)
    dieses Repositorys. Ein *Release* ist eine veröffentlichte, nummerierte Version.
-2. Laden Sie beim neuesten Release zwei Dateien herunter:
-   - `coding-security-guidelines-<Version>.zip` — das Skill-Paket
-   - `coding-security-guidelines-<Version>.zip.sha256` — seine Prüfsumme
+2. Laden Sie beim neuesten Release aus der Liste *Assets* zwei Dateien herunter:
+   - `coding-security-guidelines-v<Version>.zip` — das Skill-Paket, zum Beispiel
+     `coding-security-guidelines-v2026.12.10.zip`
+   - `coding-security-guidelines-v<Version>.zip.sha256` — seine Prüfsumme
+
+   Verwenden Sie **nicht** die Einträge *Source code (zip)* oder *Source code (tar.gz)*. GitHub hängt
+   sie an jedes Release an; sie enthalten das ganze Repository, und der Skill-Upload lehnt sie ab
+   („SKILL.md file must be in the top-level folder“). Das Skill-Paket ist die Datei mit einem „v“ vor
+   der Versionsnummer.
 3. Prüfen Sie die Prüfsumme. Sie ist ein Fingerabdruck der Datei: Stimmt sie überein, ist die Datei
    genau die veröffentlichte und wurde unterwegs weder verändert noch beschädigt. Öffnen Sie ein
    Terminal im Download-Ordner und führen Sie den Befehl für Ihr System aus:
@@ -58,7 +64,7 @@ Paket funktioniert deshalb in allen.
 
    ```powershell
    # Windows PowerShell — den ausgegebenen Wert mit dem ersten Wort in der .sha256-Datei vergleichen
-   Get-FileHash -Algorithm SHA256 .\coding-security-guidelines-*.zip
+   Get-FileHash -Algorithm SHA256 .\coding-security-guidelines-v*.zip
    ```
 
    Weichen die Werte ab, verwenden Sie die Datei nicht und laden Sie sie erneut von der
