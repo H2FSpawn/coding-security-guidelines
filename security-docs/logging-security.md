@@ -539,6 +539,47 @@ with open("audit.log", "w") as f:  # 'w' mode truncates — destroys audit trail
     f.write(json.dumps(entry))
 ```
 
+### 8.1 When audit storage is full or not writable
+
+- **ALWAYS** define what the system does when audit storage runs low, is full or cannot be written:
+  stop (integrity first) or keep running and rely on forwarding (availability first). Document the
+  choice and the reason — on systems that control physical processes, halting can be the larger risk.
+- **ALWAYS** forward audit events to a central system, so a local storage failure does not lose them.
+- **ALWAYS** alert at a low-water mark, before the storage is full, and again when writing fails.
+- **NEVER** drop audit events silently. Application code that writes its own audit trail treats a
+  failed write as an error: refuse the security-relevant action, or queue the event and alert.
+- **ALWAYS** test the failure path: fill or remount read-only the audit volume on a test system and
+  check that the documented behaviour and the alert occur.
+- **ALWAYS** check the daemon's log after changing an audit configuration. auditd skips an invalid
+  line, logs the error and starts anyway with the default for that setting — the service manager
+  reports success. A trailing comment, or `email` without a working `sendmail`, is such an error.
+
+```ini
+# ✅ DO — auditd.conf, integrity first: warn early, stop before events are lost (auditd.conf(5))
+# Comments must be on their own line: a trailing comment invalidates the line.
+# email instead of syslog only where a working sendmail exists — otherwise the line is rejected.
+space_left = 25%
+space_left_action = syslog
+# single: single-user mode, no further unaudited activity
+admin_space_left = 10%
+admin_space_left_action = single
+disk_full_action = halt
+disk_error_action = halt
+# keep_logs: never overwrite old logs; archive them centrally
+max_log_file_action = keep_logs
+```
+
+```ini
+# ❌ DON'T — failures go unnoticed and events are lost
+disk_full_action = ignore
+disk_error_action = ignore
+# rotate with a small num_logs: the oldest events are overwritten
+max_log_file_action = rotate
+```
+
+Availability first: `rotate` (oldest local events are lost) or `suspend` (auditd stays alive but stops
+writing to disk) — only together with central forwarding and an alert on the condition.
+
 ---
 
 ## 9. AI-ASSISTED CODE — LOGGING SPECIFIC

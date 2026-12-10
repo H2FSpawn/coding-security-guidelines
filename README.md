@@ -53,6 +53,7 @@ coding-security-guidelines/
     ├── llm-app-security.md
     ├── blockchain-security.md
     ├── smart-contract-security.md
+    ├── os-image-security.md
     ├── home-assistant-security.md
     ├── privacy-gdpr.md
     └── cryptography-security.md
