@@ -114,6 +114,8 @@ production:
 - **NEVER** set `privileged: true` — grants full host kernel access.
 - **NEVER** set `hostPID: true`, `hostIPC: true`, or `hostNetwork: true` unless operationally justified and reviewed.
 - **ALWAYS** define a specific `runAsUser` and `runAsGroup` with non-zero IDs.
+- **ALWAYS** check the cluster itself against a recorded baseline as well (e.g., the CIS Kubernetes
+  Benchmark with kube-bench) — `system-hardening-security.md`.
 
 ```yaml
 # ✅ DO — hardened securityContext

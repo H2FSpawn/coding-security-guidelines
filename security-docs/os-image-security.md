@@ -118,6 +118,8 @@ systemd-cryptenroll --wipe-slot=password --tpm2-device=auto --tpm2-pcrs=7 /dev/s
 
 ## 5. IMAGE CONTENTS & SECURE DEFAULTS (CWE-1188)
 
+- **ALWAYS** harden images against a recorded baseline and scan them before release
+  (`system-hardening-security.md`).
 - **ALWAYS** build images reproducibly from a pinned package snapshot or repository mirror, not from
   whatever the mirror serves on build day.
 - **ALWAYS** generate an SBOM **per image** and keep it with the release; review the licenses of

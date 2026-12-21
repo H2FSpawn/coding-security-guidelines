@@ -251,6 +251,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | `security-docs/cryptography-security.md` | Encrypting, signing, hashing or deriving keys; choosing algorithms or key lengths; TLS configuration; post-quantum migration |
 | `security-docs/privacy-gdpr.md` | Collecting, storing, exporting or deleting personal data; cookies or browser storage; analytics, tracking or third-party embeds; sending personal data to external services |
 | `security-docs/os-image-security.md` | Building or configuring an operating system image, bootloader, Secure Boot, firmware, disk encryption with a TPM, or an update mechanism |
+| `security-docs/system-hardening-security.md` | Hardening operating systems, containers, Kubernetes clusters or cloud accounts against a baseline (CIS Benchmarks, BSI, DISA STIG, vendor baselines); evaluating compliance scan results |
 | `security-docs/home-assistant-security.md` | Home Assistant configuration, automations, dashboards, add-ons, HACS or custom integrations, MQTT, or other home automation / IoT setups |
 | `security-docs/ai-agent-security.md` | Configuring an AI agent, MCP servers, plugins or hooks; adding an AI-suggested dependency; processing untrusted content (web pages, issues, PRs, downloads) |
 | `security-docs/llm-app-security.md` | Building features on a language model: chatbots, RAG, embeddings or vector stores, tool or function calling, rendering model output, loading or hosting models |
