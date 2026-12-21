@@ -63,6 +63,17 @@ of them.
    ```
 
    If the values differ, do not use the file and download it again from the releases page.
+4. Optional, if you use the [GitHub CLI](https://cli.github.com/) (`gh`): check that the file really
+   belongs to this release. Releases published after v2026.12.21 are immutable — GitHub locks their
+   files and signs a confirmation (attestation) of what was published:
+
+   ```bash
+   # prints "Verification succeeded!" — replace the version with the one you downloaded
+   gh release verify-asset v<version> coding-security-guidelines-v<version>.zip \
+     -R H2FSpawn/coding-security-guidelines
+   ```
+
+   If the command reports an error, do not use the file.
 
 Download the package only from the releases page of this repository. Copies from other places may
 have been changed.
@@ -219,5 +230,6 @@ keys, personal data of others or confidential material into a chat, with or with
 | Skill | A folder of instructions an AI assistant loads when a task needs it |
 | ZIP | A single file that contains a whole folder, packed |
 | Checksum (SHA-256) | A fingerprint of a file; it changes if a single byte of the file changes |
+| Attestation | A signed confirmation from GitHub of which files a release contains |
 | Submodule | A reference from one Git repository to another, kept in a folder |
 | Issue | A public ticket on GitHub for questions and suggestions |

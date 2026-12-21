@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when infrastructure code is in scope:
 > Terraform, Bicep, CloudFormation, Ansible, cloud console configurations (Azure / AWS / GCP),
 > network architecture, TLS/PKI, firewall rules, or cloud IAM.
-> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-01
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21
 
 ---
 
@@ -592,6 +592,30 @@ sftp -F /dev/null -b "$work/batch" \
 
 # ❌ DON'T — host key not checked, dotfiles silently skipped
 # sftp -o StrictHostKeyChecking=no -b <(echo "put -r ./dist/* /var/www/") user@host
+```
+
+### 11.2 Publishing releases
+
+A published release is what others download and build on. Once it is out, it must not be possible to
+swap its files or move its tag unnoticed — not by a stolen token, not by a mistake.
+
+- **ALWAYS** enable immutable releases where the platform offers them (GitHub: repository
+  **Settings → Releases → Enable release immutability**). After publication the assets and the tag
+  are locked, and GitHub creates a signed release attestation. The setting applies only to releases
+  published after it was switched on.
+- **ALWAYS** create a release as a draft, attach every asset, and publish only then — assets cannot be
+  added to a published immutable release. `gh release create <tag> <files>` does this itself: it
+  creates a draft, uploads the files, publishes, and deletes the draft if an upload fails.
+- **ALWAYS** build release artifacts in CI from the tagged commit, with write permission only in the
+  release job, and publish a SHA-256 checksum next to each artifact.
+- **ALWAYS** tag only a reviewed commit on the default branch. A faulty immutable release cannot be
+  repaired: publish a new version instead.
+- **ALWAYS** tell users how to verify a download: the checksum detects damage in transit; the
+  attestation also proves that the file belongs to that release of that repository.
+
+```bash
+# ✅ DO — verify a downloaded asset against the release attestation (GitHub CLI)
+gh release verify-asset v1.2.3 ./my-asset.zip -R owner/repo   # exit code 0 only if the digest is attested
 ```
 
 ---

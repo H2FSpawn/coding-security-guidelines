@@ -176,6 +176,10 @@ same day). The workflow `.github/workflows/skill-package.yml` builds the package
 its SHA-256 file as a release. The build is reproducible: the same commit and version always give
 the same checksum.
 
+Releases are immutable: once published, GitHub locks the files and the tag and signs a release
+attestation (`gh release verify-asset`). A faulty release cannot be repaired — publish a new one with
+a fourth number instead (`v2026.12.05.1`).
+
 ```bash
 git tag v2026.12.05 && git push origin v2026.12.05
 ```

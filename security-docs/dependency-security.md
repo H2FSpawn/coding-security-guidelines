@@ -180,6 +180,9 @@ trivy fs . --severity HIGH,CRITICAL
 ## 4. SUPPLY CHAIN SECURITY (CWE-1357)
 
 - **ALWAYS** verify package integrity using checksums or cryptographic signatures.
+- **ALWAYS** verify release attestations where the publisher provides them (e.g.,
+  `gh release verify-asset <tag> <file> -R <owner>/<repo>` for immutable GitHub releases). A checksum
+  downloaded from the same release page only detects damage in transit, not a replaced release.
 - **ALWAYS** use Subresource Integrity (SRI) for CDN-hosted assets.
 - **NEVER** install packages using `curl | bash` or equivalent one-liner scripts without verification.
 - **ALWAYS** use a private package registry mirror (Artifactory, Nexus, AWS CodeArtifact) in production pipelines.

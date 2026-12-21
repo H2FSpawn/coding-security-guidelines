@@ -69,6 +69,17 @@ Paket funktioniert deshalb in allen.
 
    Weichen die Werte ab, verwenden Sie die Datei nicht und laden Sie sie erneut von der
    Releases-Seite herunter.
+4. Optional, wenn Sie die [GitHub CLI](https://cli.github.com/) (`gh`) verwenden: Prüfen Sie, dass die
+   Datei wirklich zu diesem Release gehört. Releases nach v2026.12.21 sind unveränderlich — GitHub
+   sperrt ihre Dateien und signiert eine Bestätigung (Attestation) dessen, was veröffentlicht wurde:
+
+   ```bash
+   # gibt "Verification succeeded!" aus — die Version durch die heruntergeladene ersetzen
+   gh release verify-asset v<Version> coding-security-guidelines-v<Version>.zip \
+     -R H2FSpawn/coding-security-guidelines
+   ```
+
+   Meldet der Befehl einen Fehler, verwenden Sie die Datei nicht.
 
 Laden Sie das Paket nur von der Releases-Seite dieses Repositorys. Kopien von anderen Stellen können
 verändert sein.
@@ -231,5 +242,6 @@ Inhalte in einen Chat ein — ob mit oder ohne diese Richtlinien.
 | Skill | Ein Ordner mit Anweisungen, den ein KI-Assistent lädt, wenn eine Aufgabe ihn braucht |
 | ZIP | Eine einzelne Datei, die einen ganzen Ordner gepackt enthält |
 | Prüfsumme (SHA-256) | Ein Fingerabdruck einer Datei; er ändert sich, sobald sich ein einziges Byte ändert |
+| Attestation | Eine von GitHub signierte Bestätigung, welche Dateien ein Release enthält |
 | Submodule | Ein Verweis von einem Git-Repository auf ein anderes, abgelegt in einem Ordner |
 | Issue | Ein öffentliches Ticket auf GitHub für Fragen und Vorschläge |
