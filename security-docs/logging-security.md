@@ -8,7 +8,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > audit trails, or observability code is in scope.
 > Global security rules always apply — see `security.md`.
 > Applies to all languages, all environments, and all supported platforms
-> (AWS, Azure, GCP, on-premise, Kubernetes).
+> (AWS, Azure, GCP, on-premise, Kubernetes). Last reviewed: 2026-12-21
 
 ---
 
@@ -260,6 +260,33 @@ async def fetch(client: httpx.AsyncClient, payload: dict) -> dict | None:
         return None
 ```
 
+- Exception objects can leak without being logged. In Python, `urllib.error.HTTPError` is also the
+  open response; if it is not closed, the interpreter reports it at clean-up as a `ResourceWarning`
+  that includes its repr — and with it the reason text, which a server or proxy may fill with the
+  request URL. **ALWAYS** close the error object in the `except` block, keep only status code and
+  exception type, and raise your own exception `from None`. Run the failure-path test with warnings
+  enabled (`warnings.simplefilter("always")`, then `gc.collect()`) and assert that the key appears in
+  no log line and no warning.
+
+```python
+# ✅ DO — urllib: close the error (it is also the response), keep only the status code
+def fetch(url: str) -> bytes:
+    """url contains the API key — it must not reach logs, warnings or the raised exception."""
+    try:
+        with urllib.request.urlopen(url, timeout=10) as response:
+            return response.read()
+    except urllib.error.HTTPError as exc:
+        exc.close()  # unclosed, it is reported as ResourceWarning together with its repr
+        error = FetchError("http_error", exc.code)
+    raise error from None
+```
+
+- Some services fall back to a generated password or token when their secret file is missing and
+  write it to their own log in plain text. Before forwarding a service log to a central system or
+  archive, **ALWAYS** check the service's log messages (documentation or source) for lines that can
+  contain secrets and drop them at the source; forward only the lines you need (allowlist filter),
+  not the whole file.
+
 ---
 
 ## 4. LOG INJECTION PREVENTION (CWE-117)
@@ -381,8 +408,20 @@ spec:
 
 - **ALWAYS** define and enforce log retention periods aligned with regulatory requirements.
 - **NEVER** delete security audit logs before the minimum retention period has elapsed.
-- **ALWAYS** archive logs to cold storage after the hot retention period — do not delete.
+- **ALWAYS** archive security audit logs to cold storage after the hot retention period — do not
+  delete them before their **maximum** period has elapsed either.
 - **ALWAYS** enforce immutability on archived logs — use S3 Object Lock, Azure Immutable Blob Storage, or equivalent.
+- **ALWAYS** define a maximum retention for **every copy** of log data, not only the search index:
+  raw archive files kept by the collector, secondary syslog receivers and exported copies. Logs with
+  personal data (client addresses, user names, device identifiers) need an end date even in cold
+  storage (GDPR Art. 5(1)(e)). Remove log destinations that only duplicate another one — every extra
+  copy is another retention to enforce.
+- **ALWAYS** enforce the retention period inside the search or SIEM index itself with an automatic
+  lifecycle policy (e.g., OpenSearch ISM, Elasticsearch ILM: delete after N days) from the first day
+  of operation — a documented period without a deletion job is not enforced.
+- Time-based indices without a lifecycle policy grow until the cluster runs out of memory: logins,
+  dashboards and alerting then fail together. **ALWAYS** monitor shard count and heap or disk usage,
+  and size new indices (shards per index) for the expected daily volume.
 
 | Log Type | Minimum Retention | Recommended Retention |
 | --- | --- | --- |
@@ -441,6 +480,13 @@ resource "aws_s3_bucket_public_access_block" "audit_logs" {
 - **ALWAYS** define alert severity levels and escalation paths.
 - **ALWAYS** test alerts regularly — a silent alert is the same as no alert.
 - **ALWAYS** integrate alerts with an on-call system (PagerDuty, OpsGenie, VictorOps).
+- **ALWAYS** test every alerting channel **end to end** on a schedule: a test alert must reach the
+  recipient, not just leave the sender. A channel that fails silently looks exactly like "everything
+  is fine" — for example a local mail relay that cannot deliver.
+- **ALWAYS** alert on **missing success** (no successful backup, no heartbeat within the expected
+  interval), not only on reported failures.
+- **ALWAYS** keep success notifications out of the failure channel — check the product's default
+  routing, which may send everything — so that real alerts are not lost in the noise.
 
 | Security Event | Alert Severity | Response SLA |
 | --- | --- | --- |
@@ -493,6 +539,22 @@ groups:
         annotations:
           summary: "Log shipping pipeline failure — audit trail at risk"
 ```
+
+### 7.1 Testing detection rules
+
+A detection rule written from documentation or a guessed log format may never fire — and nothing
+reports that.
+
+- Before a rule goes live, **ALWAYS** test it with the SIEM's own test tool against **real** log lines
+  taken from the archive (not lines written from memory), plus at least one negative sample that must
+  not match.
+- **ALWAYS** check in the tool's verbose output that your rule is the one that matches: a more generic
+  built-in rule may match first, and a field condition may refer to a field the decoder never sets.
+- For correlation rules (e.g., brute force by source address), **ALWAYS** check that the fields they
+  correlate on are actually extracted.
+- **ALWAYS** review periodically which custom rules have produced no hit for weeks: a rule that never
+  fires is either unnecessary or broken. Failures that only reach a low-level catch-all rule (e.g., a
+  backup job failing daily) stay unnoticed.
 
 ---
 
@@ -616,6 +678,9 @@ writing to disk) — only together with central forwarding and an alert on the c
 | Ignore log pipeline failures | Silent loss of audit trail |
 | Log without correlation IDs | Impossible to trace cross-service security events |
 | Log exception text or tracebacks of HTTP / DB clients | URLs, connection strings and API keys leak into logs (CWE-532) |
+| Retention without an automatic deletion job, or only for the main index | Personal data kept indefinitely; index growth breaks alerting |
+| Detection rules never tested against real log lines | Rules that never fire — attacks go unnoticed |
+| Alert channels never tested end to end | Silent failure looks like "all clear" |
 
 ---
 

@@ -11,7 +11,7 @@ Aligned with: GDPR · TDDDG (German implementation of the ePrivacy rules) · IEC
 > `logging-security.md`.
 > These rules translate data protection principles into engineering practice. They are **not legal
 > advice** and do not replace the data protection officer, a lawyer, or a data protection impact
-> assessment. Last reviewed: 2026-11-28
+> assessment. Last reviewed: 2026-12-21
 
 ---
 
@@ -40,6 +40,12 @@ Aligned with: GDPR · TDDDG (German implementation of the ePrivacy rules) · IEC
 - **ALWAYS** prefer aggregated or pseudonymised data for statistics and analytics.
 - **NEVER** pseudonymise with a plain hash: e-mail addresses, phone numbers and IPs can be recovered by
   hashing candidate values. Use a keyed hash (HMAC) with a secret key stored separately.
+- When a monitoring or management agent must collect **less** on some devices (e.g., no login events
+  or process lists on private devices), do not rely on the centrally distributed configuration alone:
+  it can often only add settings, not remove sources that the agent's local default configuration
+  already collects. **ALWAYS** restrict the local configuration at installation as well, keep the
+  central setting as a second layer, and verify on the server side what actually arrives from such a
+  device (`logging-security.md` Section 5).
 
 ```python
 # ✅ DO — data map next to the model (documented purpose, basis, retention)
