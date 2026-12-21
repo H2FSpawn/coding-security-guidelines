@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when dependency management,
 > package installation, supply chain security, or third-party library
 > usage is in scope.
-> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-01
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21
 > Applies to all package ecosystems: npm, pip, NuGet, Composer, Maven,
 > Gradle, Go modules, Cargo, and RubyGems.
 
@@ -184,6 +184,11 @@ trivy fs . --severity HIGH,CRITICAL
 - **NEVER** install packages using `curl | bash` or equivalent one-liner scripts without verification.
 - **ALWAYS** use a private package registry mirror (Artifactory, Nexus, AWS CodeArtifact) in production pipelines.
 - **ALWAYS** enable npm `--ignore-scripts` in CI/CD to prevent malicious postinstall scripts.
+- From npm 12 on, dependency install scripts are blocked by default unless the root `package.json`
+  allows them in its `allowScripts` policy (`npm approve-scripts <pkg>` writes a version-pinned entry).
+  **ALWAYS** review each approval like a new dependency; **NEVER** use `--dangerously-allow-all-scripts`.
+  Older npm versions still run scripts by default — keep `--ignore-scripts` in CI until every
+  environment runs npm 12 or later.
 - **ALWAYS** generate and maintain a Software Bill of Materials (SBOM) for every release.
 - **NEVER** use packages with names that closely resemble popular packages without verifying the publisher — typosquatting.
 - **NEVER** add a package suggested by an AI because it exists — follow the slopsquatting checklist in `ai-agent-security.md` Section 7.
@@ -246,6 +251,9 @@ still not do what its function names suggest. Two examples found while testing t
 - **NEVER** infer guarantees from a function name — read its documentation and confirm with a test.
 - **ALWAYS** keep these tests in the project's test suite so a dependency update cannot silently
   change the behaviour.
+- Provenance proves **which pipeline** built a release, not that the pipeline was clean: worms that
+  steal publishing credentials or poison a project's own release workflow produce malicious releases
+  with valid provenance. Combine provenance with a release cooldown (Section 4.2) and lock-file review.
 
 ### 4.2 Release cooldown for direct and transitive dependencies
 

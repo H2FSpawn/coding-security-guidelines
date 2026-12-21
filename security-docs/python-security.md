@@ -369,6 +369,7 @@ hashlib.md5(data).hexdigest()  # broken algorithm
 
 - **NEVER** expose stack traces, internal paths, or configuration details to the client.
 - Use generic error messages externally — log details internally, without secrets or personal data (`logging-security.md` Section 3.1).
+- **ALWAYS** close a caught `urllib.error.HTTPError` (`exc.close()`): it is also the open response, and unclosed it is reported as a `ResourceWarning` with its repr, which can contain the request URL (`logging-security.md` Section 3.1).
 - **NEVER** log passwords, tokens, or PII.
 - Use structured logging with **`structlog`** or Python's built-in `logging` module.
 - Log all security-relevant events: authentication failures, authorization denials, unexpected input.

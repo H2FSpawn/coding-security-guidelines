@@ -1,14 +1,14 @@
 # TLS, Firewall & Network Segmentation Security Rules
 
-Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
+Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · OWASP Top 10 · CWE Top 25
 
 ---
 
 > This file is loaded by `security.md` when network configuration, TLS,
-> firewall rules, network segmentation, or infrastructure code is in scope.
+> firewall rules, network segmentation, network devices, or infrastructure code is in scope.
 > Global security rules always apply — see `security.md`.
 > Applies to all environments: AWS, Azure, GCP, on-premise, Kubernetes,
-> and hybrid deployments.
+> small office and home networks, and hybrid deployments. Last reviewed: 2026-12-21
 
 ---
 
@@ -246,6 +246,23 @@ data:
   tls.key: <private-key-base64>
 ```
 
+- A shared enrollment or registration secret (agent enrollment, device onboarding) protects nothing
+  if the client sends it before verifying the server. **ALWAYS** make the client verify the server
+  certificate first — chain to a pinned CA and the name or address it connects to in the
+  subjectAltName (IP addresses as `IP:` entries). Set this up **before** the first clients enroll:
+  verification only takes effect during enrollment, so clients enrolled earlier gain nothing until
+  they enroll again.
+
+```bash
+# ✅ DO — check that only the right CA and the right address are accepted (OpenSSL 1.1.0+)
+openssl s_client -connect 10.0.0.20:8443 -CAfile enroll-ca.pem -verify_ip 10.0.0.20 \
+  -verify_return_error </dev/null      # must succeed
+openssl s_client -connect 10.0.0.20:8443 -CAfile other-ca.pem -verify_ip 10.0.0.20 \
+  -verify_return_error </dev/null      # must fail: unknown CA
+openssl s_client -connect 10.0.0.20:8443 -CAfile enroll-ca.pem -verify_ip 10.0.0.21 \
+  -verify_return_error </dev/null      # must fail: address not in subjectAltName
+```
+
 ---
 
 ## 4. MUTUAL TLS (mTLS) — SERVICE-TO-SERVICE
@@ -255,6 +272,10 @@ data:
 - **ALWAYS** use a service mesh (Istio, Linkerd) or explicit mTLS configuration for microservices.
 - **ALWAYS** rotate service certificates automatically — use short-lived certificates (24–72 hours).
 - **NEVER** disable mTLS for "internal" services — insider threats and lateral movement are real risks.
+- **ALWAYS** issue client certificates from a **private CA** you control. Public CAs are ending TLS
+  client authentication because browser root programs require separate server and client PKIs
+  (Let's Encrypt stopped issuing certificates with the client authentication EKU in 2026). A setup
+  that uses public server certificates as client certificates breaks at the next renewal.
 
 ```yaml
 # ✅ DO — Istio: enforce strict mTLS across the entire mesh
@@ -474,10 +495,104 @@ backups) and are reached from many segments. Their defaults favour compatibility
   **NEVER** expose SMB or NFS to the internet — remote access goes through a VPN.
 - Grant service accounts (home automation, backup software, scanners) access only to their own
   share — an account that only needs a backup folder gets "no access" on all other shares.
+- After tightening a setting on a shared service (enforcing encryption, raising the minimum protocol
+  version), a single connection or write test is not enough. **ALWAYS** watch the dependent clients
+  for several days — scheduled jobs (backups, sync), their task logs and the client kernel log.
+  Stricter settings change resource use (CPU, memory, buffer sizes) and can fail only under load or
+  after long uptime. Make sure failures of those jobs raise an alert through a path that is known to
+  work (`logging-security.md` Section 7).
+
+### 6.2 Services at the boundary: time, name resolution, updates
+
+An isolated segment still needs a few services from outside. Provide them **at the boundary** instead
+of opening paths through it: one controlled host talks to the outside on behalf of all devices behind
+it — a local NTP server for time, a local DNS resolver for name resolution, a proxy or package mirror
+for updates. In industrial networks this is established practice: a patch server in the DMZ fetches
+updates, and the control systems only ever connect to it (zones and conduits, IEC 62443-3-2:2020 ZCR 3).
+
+A correct clock is a security requirement (IEC 62443-3-3:2013 SR 2.11 — timestamps, time
+synchronisation and protection of the time source):
+
+- Certificate validation checks validity dates: with a wrong clock a device rejects valid certificates
+  (updates and connections fail) or accepts expired ones.
+- Replay protection in signed or encrypted protocols relies on timestamps; one-time codes and token
+  expiry depend on them as well.
+- Log entries of different devices can only be correlated in an incident when their clocks agree.
+
+Rules:
+
+- **Before** isolating a host, device or segment from the internet, **ALWAYS** check where it gets its
+  time, names and updates from, and provide each at the boundary.
+- **ALWAYS** give every segment a trusted local time source (the router or another local host,
+  synchronised from several upstream servers), and allow only that host to reach external NTP servers.
+- Point systems to it by configuration (DHCP option, device settings). For devices with a hard-coded
+  server, redirect their NTP requests to it (destination NAT on UDP 123). Devices that take their time
+  only from a vendor cloud need a separate solution — document it.
+- With a default-drop input policy on the router, **ALWAYS** add an explicit allow rule for the
+  services it offers (NTP, DNS), scoped to the internal segments, and verify from a client that they
+  answer. Otherwise clients silently fall back to external servers from DHCP or firmware defaults,
+  which defeats the egress block.
+- **ALWAYS** check what each device actually synchronises with, not only what is configured, and
+  monitor clock drift on systems that matter.
+
+### 6.3 Client isolation in wireless and IoT segments
+
+Client isolation (client-to-client forwarding off, bridge horizon, private VLAN) limits lateral
+movement — and also blocks local connections that devices need among themselves, such as a
+controller reading a sensor over the network or a hub talking to its devices. Such failures rarely
+show up on the network; the device silently falls back to a default behaviour.
+
+- **Before** enabling isolation, **ALWAYS** list device pairs that talk to each other locally;
+  afterwards, check the device apps and logs for "offline" or fallback messages.
+- **ALWAYS** allow each required pair explicitly (by address, both directions, plus the broadcast or
+  multicast traffic it needs for discovery) instead of disabling isolation for the whole segment.
+- If such an exception matches dynamically created interfaces or addresses, **ALWAYS** make sure the
+  match is updated automatically and check it after changes — a filter that no longer matches can
+  silently fail open.
 
 ---
 
-## 7. DNS SECURITY
+## 7. NETWORK DEVICES & MANAGEMENT INTERFACES
+
+Routers, switches, access points and wireless controllers enforce the segmentation above. Their own
+management interfaces are a common weak spot: factory defaults favour easy setup, and many devices
+stay in service long after the vendor stopped updating them.
+
+- **ALWAYS** keep an inventory of every managed network device with firmware version, latest vendor
+  version and support status (asset inventory — CRA, IEC 62443-2-1:2024).
+- A device that no longer receives security updates stays only on an isolated management network,
+  with every management service it does not need turned off, and gets a replacement date. **ALWAYS**
+  treat a device as end-of-life regardless of the vendor's status when its management interface
+  offers only plain HTTP, has no user name, or sends the stored password back to the browser.
+- **ALWAYS** check whether a management API sends credentials in clear text — several network
+  operating systems do so on their plain API port. Use the TLS variant with a certificate on the
+  device, allow only TLS 1.2+, restrict the service to the addresses of its clients, and disable the
+  plain service once all clients have switched. Remove address allowances for hosts no longer in
+  operation.
+- **NEVER** leave SNMPv1/v2c enabled with default communities (`public`, `private`) — a write
+  community lets anyone on the network change the configuration. Disable SNMP where nothing polls it;
+  otherwise use SNMPv3 with SHA-2 authentication and AES privacy, and remove factory SNMPv3 users.
+- **ALWAYS** disable TFTP, Telnet and other unauthenticated management or file services on network
+  devices, and **re-check all of the above after every firmware update** — updates can change
+  defaults.
+- **ALWAYS** enable mutual authentication between a central controller and its managed devices (e.g.,
+  wireless controller and access points): the device pins the controller's certificate, the controller
+  accepts only devices with a certificate it issued. Otherwise any device on the management network can
+  join and receive the configuration, including network keys.
+- When introducing such a requirement, **ALWAYS** enroll every managed device first, verify each one,
+  and only then enforce it — enforcing first locks out unenrolled devices. Make the change with an
+  automatic rollback (safe mode or timed revert) where the device offers one.
+- **ALWAYS** download firmware only from the vendor's own download host over HTTPS. Record source URL,
+  size and SHA-256 at download time, and verify the vendor's checksum or signature before flashing
+  where one is published — where none is, the recorded hash at least proves later which file was
+  flashed. Read the upgrade notes for changed security defaults and forbidden downgrade paths before
+  the maintenance window.
+- Integrations and monitoring tools log in with their own least-privilege account, never with the
+  device's administrator account (`home-assistant-security.md` Section 2).
+
+---
+
+## 8. DNS SECURITY
 
 - **ALWAYS** enable DNSSEC on all public-facing domains.
 - **NEVER** use public DNS resolvers for internal service discovery — use private DNS zones.
@@ -517,7 +632,7 @@ resource "aws_route53_record" "db_public" {
 
 ---
 
-## 8. SECURE INFRASTRUCTURE AS CODE (IaC)
+## 9. SECURE INFRASTRUCTURE AS CODE (IaC)
 
 - **ALWAYS** scan IaC templates for misconfigurations before deployment — use Checkov, tfsec, or KICS.
 - **NEVER** hardcode IP addresses, secrets, or credentials in IaC files — use variables and secrets managers.
@@ -555,7 +670,7 @@ trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
 
 ---
 
-## 9. AI-ASSISTED CODE — NETWORK SPECIFIC
+## 10. AI-ASSISTED CODE — NETWORK SPECIFIC
 
 - AI frequently suggests `verify=False` or `rejectUnauthorized: false` for "quick fixes" — **never** disable certificate validation.
 - AI may suggest `0.0.0.0/0` ingress rules for simplicity — **always** restrict to the minimum required source.
@@ -564,12 +679,14 @@ trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
 - AI may suggest `ssl_protocols all` in Nginx configs — **always** restrict to TLS 1.2 and TLS 1.3 only.
 - AI may suggest `PERMISSIVE` mTLS mode in Istio — **always** use `STRICT` in production.
 - AI may omit HSTS headers — **always** add `Strict-Transport-Security` with preload.
+- AI may suggest an egress block for an IoT or OT segment without local NTP and DNS — **always**
+  provide those services at the boundary first (Section 6.2).
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
   the AI tool on commits with AI-generated changes (`security.md` Section 4).
 
 ---
 
-## 10. ABSOLUTE DON'TS — NETWORK SECURITY
+## 11. ABSOLUTE DON'TS — NETWORK SECURITY
 
 | ❌ Never Use | Reason |
 | --- | --- |
@@ -591,6 +708,11 @@ trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
 | No certificate expiry monitoring | Unexpected outages and trust failures |
 | DNS zone transfers to unauthorized hosts | Full DNS zone enumeration |
 | No DNSSEC on public domains | DNS spoofing and hijacking |
+| SNMPv1/v2c with default communities, TFTP on network devices | Anyone on the network reads or changes the configuration |
+| Management APIs that send credentials in clear text | Administrator credentials intercepted (CWE-319) |
+| Controllers that accept any managed device | Rogue device receives configuration and network keys |
+| Enrollment secrets sent before the server certificate is verified | Secret handed to an impersonated server (CWE-295) |
+| Isolating a segment without a local time source | Certificate checks, replay protection and log correlation fail |
 
 ---
 

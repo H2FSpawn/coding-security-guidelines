@@ -61,6 +61,8 @@ developer's own permissions. These rules always apply; details are in `security-
 - Push, force-push, history rewrites, merges, deletions and deploys need explicit confirmation each time.
 - The agent never adds a dependency, MCP server or plugin on its own — a human approves it after
   the verification checklist in `ai-agent-security.md` Section 7.
+- Agent instruction and configuration files of a foreign repository (`AGENTS.md`, `CLAUDE.md`, hooks,
+  `.mcp.json`) are read by a human before an agent starts in it (`ai-agent-security.md` Section 2.1).
 
 ---
 
@@ -93,6 +95,8 @@ developer's own permissions. These rules always apply; details are in `security-
 - Return generic messages externally — log details internally, without secrets or personal data
   (exception texts can contain both — see `security-docs/logging-security.md` Section 3.1).
 - Always handle exceptions explicitly — no silent failures.
+- **Fail closed:** when a security check cannot complete (error, timeout, missing data), deny the
+  action — never fall back to allowing it (OWASP Top 10:2025 A10, Mishandling of Exceptional Conditions).
 
 ### 3.5 Cryptography
 
@@ -142,6 +146,12 @@ developer's own permissions. These rules always apply; details are in `security-
 
 - Define and document a patch management process for all components.
 - Security-relevant defects must be tracked, prioritized, and resolved with documented evidence.
+- Since 11 September 2026, manufacturers of products with digital elements must report **actively
+  exploited vulnerabilities** and **severe incidents** through ENISA's Single Reporting Platform
+  (CRA Art. 14): early warning within 24 hours, notification within 72 hours, final report within
+  14 days after a fix is available (vulnerabilities) or one month after the notification (incidents).
+  Keep a vulnerability handling process and contact ready before it is needed — the clock starts when
+  the manufacturer becomes aware. This is engineering guidance, not legal advice.
 
 ---
 
@@ -170,6 +180,8 @@ developer's own permissions. These rules always apply; details are in `security-
 | **IEC 62443-4-2** | Technical security requirements for IACS components (FR1–FR7, SL1–SL4) |
 | **Privacy by Design** | All data processing features |
 | **EU AI Act** | Risk classification for all AI/GenAI components |
+| **OWASP Top 10:2025** | Web application risk categories, including A03 Software Supply Chain Failures and A10 Mishandling of Exceptional Conditions |
+| **OWASP Top 10 for LLM / Agentic Applications** | Risks of LLM features and autonomous agents (LLM01–LLM10, ASI01–ASI10) |
 | **CRA** | All software products with digital elements |
 | **NIS2** | Critical infrastructure cybersecurity obligations |
 | **GDPR** | All personal data processing |

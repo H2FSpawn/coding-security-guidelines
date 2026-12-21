@@ -9,7 +9,7 @@ Aligned with: OWASP Top 10 for LLM Applications 2025 · EU AI Act · GDPR · IEC
 > function calling, model-generated content shown to users, or model hosting.
 > Writing code **with** an AI coding agent is covered by `ai-agent-security.md`.
 > Global security rules always apply — see `security.md`. Personal data: `privacy-gdpr.md`.
-> The EU AI Act notes in Section 10 are orientation, not legal advice. Last reviewed: 2026-11-28
+> The EU AI Act notes in Section 10 are orientation, not legal advice. Last reviewed: 2026-12-21
 
 ---
 
@@ -260,9 +260,13 @@ Production systems keep the counter in a shared store (e.g., Redis) so all insta
 - **STOP and assess** before using AI in high-risk areas (Annex III) — e.g., hiring and worker
   management, credit scoring, education and exams, access to essential services.
 - **ALWAYS** ensure that people who build and operate AI features have sufficient AI literacy (Art. 4).
-- Timeline of the original regulation: prohibitions and AI literacy since February 2025, obligations
-  for general-purpose AI models since August 2025, most other obligations including Art. 50 from
-  August 2026. **Check for amendments** — the EU has proposed changes to the timeline.
+- Timeline: prohibitions and AI literacy since February 2025, obligations for general-purpose AI
+  models since August 2025, transparency obligations (Art. 50) since 2 August 2026. The Digital
+  Omnibus on AI (adopted 2026) postponed the high-risk obligations to **2 December 2027** for
+  stand-alone systems (Annex III) and **2 August 2028** for AI embedded in regulated products
+  (Annex I), and gave generative systems already on the market until 2 December 2026 for
+  machine-readable marking (Art. 50(2)). **Check the consolidated text** in the Official Journal
+  before relying on a date.
 
 ---
 
