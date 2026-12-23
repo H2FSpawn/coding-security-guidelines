@@ -10,6 +10,7 @@ Aligned with: OWASP Top 10 for LLM Applications 2025 · EU AI Act · GDPR · IEC
 > Writing code **with** an AI coding agent is covered by `ai-agent-security.md`.
 > Global security rules always apply — see `security.md`. Personal data: `privacy-gdpr.md`.
 > The EU AI Act notes in Section 10 are orientation, not legal advice. Last reviewed: 2026-12-21
+> (Sections 4 and 12: 2026-12-23)
 
 ---
 
@@ -99,6 +100,8 @@ input can make that decision. The tool layer is the security boundary.
 
 - **ALWAYS** expose an explicit allowlist of narrow tools; **NEVER** generic tools such as "run SQL",
   "run shell command", "fetch any URL" or "send e-mail to anyone".
+- **ALWAYS** deny when the tool policy is missing: no policy, an omitted parameter or a server or tool
+  without an allowlist entry means no access — never "all tools allowed" (`security.md` 3.4).
 - **ALWAYS** authorize every tool call against the **end user's** permissions — the model is not the
   user, and the service account is not the user.
 - **ALWAYS** validate tool arguments with a schema and re-check object ownership inside the tool.
@@ -290,6 +293,7 @@ Production systems keep the counter in a shared store (e.g., Redis) so all insta
 | Auto-rendered images or links to arbitrary hosts | Data exfiltration via URLs |
 | Regex filtering of Markdown output | Bypassed by reference links, autolinks, raw HTML |
 | Generic tools (run SQL, shell, fetch any URL) | Excessive agency (LLM06) |
+| Missing tool policy or allowlist entry treated as "allow all" | Fail-open tool access (LLM06) |
 | Tool calls authorized by the service account instead of the user | Privilege escalation |
 | Consequential actions without user confirmation | Irreversible actions triggered by injection |
 | Secrets or authorization logic in the system prompt | System prompt leakage (LLM07) |

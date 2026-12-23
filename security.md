@@ -97,6 +97,9 @@ developer's own permissions. These rules always apply; details are in `security-
 - Always handle exceptions explicitly — no silent failures.
 - **Fail closed:** when a security check cannot complete (error, timeout, missing data), deny the
   action — never fall back to allowing it (OWASP Top 10:2025 A10, Mishandling of Exceptional Conditions).
+- **Missing configuration is a failure, too:** a check that depends on configuration (a secret, a policy,
+  an allowlist) denies when that configuration is missing or empty — leaving it out never means "allow
+  all". Validate required security settings at startup and refuse to start without them.
 
 ### 3.5 Cryptography
 
