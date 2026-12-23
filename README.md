@@ -47,6 +47,7 @@ coding-security-guidelines/
     ├── logging-security.md
     ├── network-security.md
     ├── infrastructure-security.md
+    ├── source-hosting-security.md
     ├── dependency-security.md
     ├── yaml-security.md
     ├── ai-agent-security.md
