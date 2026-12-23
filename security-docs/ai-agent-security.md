@@ -10,7 +10,7 @@ OWASP Top 10 for Agentic Applications · CRA · GDPR
 > suggested by an AI is added, or when the agent processes content from untrusted sources
 > (web pages, issues, pull requests, third-party repositories, downloaded files).
 > The core agent rules in `security.md` Section 2.4 always apply.
-> Last reviewed: 2026-12-21
+> Last reviewed: 2026-12-21 (Section 3: 2026-12-23)
 
 ---
 
@@ -90,6 +90,8 @@ summaries. A secret read by the agent counts as **disclosed to a third party**.
   development-only credentials with minimal scope locally.
 - **NEVER** paste secrets, tokens, real customer data or personal data into the prompt.
 - **ALWAYS** use synthetic or anonymized sample data when the agent needs data to work with.
+- Tools you build that send files or repository content to a model follow `llm-app-security.md`
+  Section 5: scan everything, redact before truncating, preview and explicit consent.
 - **ALWAYS** rotate a secret immediately if the agent printed, read or transmitted it — deleting the
   output does not undo the disclosure.
 - When an agent gets temporary access with a throwaway key, **ALWAYS** record on which systems its
