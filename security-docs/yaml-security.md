@@ -407,13 +407,18 @@ dependencies:
   from the lock file.
 - **NEVER** fetch tools at run time with an open or missing version (`npx pkg@^1`, `pipx run pkg`, `uvx pkg`)
   in a job that holds secrets or write permissions — pin the exact version or install from the lock file.
+- **ALWAYS** run jobs that deploy or publish in an environment (`environment: production`) and store their
+  secrets as environment secrets — they are available only to jobs that reference the environment, and only
+  after approval where a required reviewer is configured. Restrict the environment to the default or protected
+  branches, require a reviewer and prevent self-review where the plan offers it; otherwise document the gap
+  (`infrastructure-security.md` Section 11).
 - **NEVER** run CI pipelines with `privileged: true` containers unless strictly necessary.
 - Validate all inputs in reusable workflows — treat them as untrusted.
 - **ALWAYS** check workflow files with a maintained static analyser for CI configuration (e.g., zizmor) on every
   pull request — it reports the patterns above.
 
 ```yaml
-# ✅ DO — GitHub Actions: pinned SHA, secrets via env, run-time token masked, minimal permissions
+# ✅ DO — GitHub Actions: pinned SHA, environment secrets via env, run-time token masked, minimal permissions
 name: Build and Deploy
 
 on:
@@ -423,8 +428,9 @@ on:
 permissions: {}         # nothing by default — each job lists what it needs
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
+    environment: production   # secrets below are environment secrets: only this job gets them, after approval
     permissions:
       contents: read    # the registry login below uses its own credentials, not the GitHub token
     steps:
@@ -437,7 +443,7 @@ jobs:
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6  # v4.7.0 — pinned SHA
         with:
           registry: example.azurecr.io
-          username: ${{ secrets.ACR_USERNAME }}   # from GitHub Secrets
+          username: ${{ secrets.ACR_USERNAME }}   # environment secret of "production"
           password: ${{ secrets.ACR_PASSWORD }}
 
       - name: Request a short-lived deploy token
