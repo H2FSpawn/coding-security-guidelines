@@ -121,7 +121,8 @@ systemd-cryptenroll --wipe-slot=password --tpm2-device=auto --tpm2-pcrs=7 /dev/s
 - **ALWAYS** harden images against a recorded baseline and scan them before release
   (`system-hardening-security.md`).
 - **ALWAYS** build images reproducibly from a pinned package snapshot or repository mirror, not from
-  whatever the mirror serves on build day.
+  whatever the mirror serves on build day. Repositories and their keys: `dependency-security.md`
+  Section 5.1.
 - **ALWAYS** generate an SBOM **per image** and keep it with the release; review the licenses of
   everything the image ships (`security.md` Section 3.6).
 - **NEVER** allow root login with a password; use key-based or individual accounts.
