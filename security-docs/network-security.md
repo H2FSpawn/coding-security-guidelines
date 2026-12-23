@@ -682,7 +682,7 @@ trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
 - AI may suggest an egress block for an IoT or OT segment without local NTP and DNS — **always**
   provide those services at the boundary first (Section 6.2).
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

@@ -633,7 +633,7 @@ gh release verify-asset v1.2.3 ./my-asset.zip -R owner/repo   # exit code 0 only
 - AI may suggest `minimum_tls_version = "1.0"` — **always** enforce `"1.2"` minimum.
 - AI may omit diagnostic settings — **always** add logging to every resource.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

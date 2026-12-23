@@ -549,7 +549,7 @@ mvn license:check
 - AI may suggest a library function whose actual behaviour differs from its name — **always**
   confirm security-relevant behaviour with a test (Section 4.1).
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

@@ -391,7 +391,7 @@ app.Use(async (ctx, next) =>
 - AI may suggest `MD5` or `SHA1` for security purposes — **always** use SHA-256 or stronger.
 - **Always** verify AI-suggested NuGet packages on nuget.org — existence alone proves nothing (slopsquatting; checklist in `ai-agent-security.md` Section 7).
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

@@ -609,7 +609,7 @@ async def update_user(user_id: UUID, body: UpdateUserRequest):
 - AI may suggest client-side role checks only — **always** enforce authorization server-side.
 - AI may suggest security questions for account recovery — **never** use security questions.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

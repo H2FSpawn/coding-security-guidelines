@@ -425,7 +425,7 @@ Access-Control-Allow-Credentials: true
 - AI may suggest loading CDN scripts without SRI — **always** add `integrity` and `crossorigin` attributes.
 - AI may suggest `Access-Control-Allow-Origin: *` — **always** replace with a specific origin allowlist.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 
