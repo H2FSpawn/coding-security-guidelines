@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when infrastructure code is in scope:
 > Terraform, Bicep, CloudFormation, Ansible, cloud console configurations (Azure / AWS / GCP),
 > network architecture, TLS/PKI, firewall rules, or cloud IAM.
-> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21 (Section 3: 2026-12-23)
 
 ---
 
@@ -90,6 +90,8 @@ terraform {
 - Implement **drift detection** — run `terraform plan -refresh-only` on a schedule; alert on unexpected drift.
 - **NEVER** disable resource deletion protection on production databases or storage.
 - Use **`prevent_destroy = true`** lifecycle rules on critical resources.
+- **ALWAYS** manage DNS records in the same code as the resource they point to, so that both are removed
+  together — a record left behind allows subdomain takeover (`network-security.md` Section 8).
 
 ```hcl
 # ✅ DO — pinned provider versions

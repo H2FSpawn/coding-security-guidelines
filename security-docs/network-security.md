@@ -8,7 +8,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · OWASP Top 10 ·
 > firewall rules, network segmentation, network devices, or infrastructure code is in scope.
 > Global security rules always apply — see `security.md`.
 > Applies to all environments: AWS, Azure, GCP, on-premise, Kubernetes,
-> small office and home networks, and hybrid deployments. Last reviewed: 2026-12-21
+> small office and home networks, and hybrid deployments. Last reviewed: 2026-12-21 (Section 8: 2026-12-23)
 
 ---
 
@@ -600,6 +600,22 @@ stay in service long after the vendor stopped updating them.
 - **ALWAYS** monitor for DNS hijacking and unauthorized zone transfers.
 - **NEVER** allow zone transfers (`AXFR`) to unauthorized hosts.
 - **ALWAYS** set short TTLs on records that may need rapid failover.
+- **ALWAYS** monitor the expiry of every domain you own, renew automatically, and keep the registrar
+  account protected with MFA and a contact address that does not depend on the domain itself. After
+  expiry, someone else can register the name and receive its web traffic and e-mail — including
+  password resets for every account registered with an address at that domain.
+- **ALWAYS** keep a domain registered as long as anything still refers to it: e-mail addresses of
+  accounts (registries, hosting, app stores, package registries), links, script sources, API
+  endpoints, redirects.
+- **ALWAYS** remove DNS records **before** the resource they point to is deleted. A `CNAME` to a
+  released cloud or hosting name, or an `NS` delegation to a deleted zone, lets someone else claim the
+  name and serve content under your domain (subdomain takeover). Put "remove DNS entry" on
+  the decommissioning checklist and manage records in the same IaC as the resource, or use alias
+  records that follow the resource's lifecycle where the provider offers them.
+- **ALWAYS** check your zones regularly for records that point to resources that no longer exist.
+  References: [OWASP WSTG-CONF-08 Test for Subdomain Takeover](https://wstg.owasp.org/latest/06-Configuration_and_Deployment_Management/08-Subdomain_Takeover),
+  [Microsoft: Prevent dangling DNS entries](https://learn.microsoft.com/en-us/azure/security/fundamentals/subdomain-takeover),
+  [AWS: Protection from dangling delegation records](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/protection-from-dangling-dns.html).
 
 ```hcl
 # ✅ DO — Terraform: AWS Route53 private hosted zone for internal services
@@ -708,6 +724,8 @@ trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
 | No certificate expiry monitoring | Unexpected outages and trust failures |
 | DNS zone transfers to unauthorized hosts | Full DNS zone enumeration |
 | No DNSSEC on public domains | DNS spoofing and hijacking |
+| Letting a domain expire that accounts or links still use | Takeover of e-mail, password resets and traffic |
+| DNS records left pointing to deleted resources | Subdomain takeover |
 | SNMPv1/v2c with default communities, TFTP on network devices | Anyone on the network reads or changes the configuration |
 | Management APIs that send credentials in clear text | Administrator credentials intercepted (CWE-319) |
 | Controllers that accept any managed device | Rogue device receives configuration and network keys |
