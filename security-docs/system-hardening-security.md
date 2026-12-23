@@ -13,7 +13,7 @@ Aligned with: IEC 62443-3-3 · IEC 62443-4-2 · CRA · NIS2 · BSI Grundschutz++
 > manifests: `yaml-security.md`.
 > This file describes **how** to use existing, maintained baselines. It does not contain or replace
 > their settings — always work from the current version published by their maintainer.
-> Last reviewed: 2026-12-21 (Sections 2 and 5: 2026-12-23)
+> Last reviewed: 2026-12-21 (Sections 2, 5 and 7: 2026-12-23)
 
 ---
 
@@ -138,8 +138,8 @@ Owner:       platform team          Review: at the next baseline version or by <
 - AI often writes hardening settings from memory — **always** check them against the current version
   of the baseline; recommendation numbers and settings change between versions.
 - AI may suggest disabling a hardening setting to make something work (e.g., SELinux or AppArmor off,
-  firewall off, root login on) — **never** accept that outside a disposable test system; document a
-  targeted deviation instead.
+  firewall off, root login on, driver test-signing on — `os-image-security.md` Section 2) — **never**
+  accept that outside a disposable test system; document a targeted deviation instead.
 - AI may suggest a popular community hardening script or role — **always** apply the dependency
   checklist (`ai-agent-security.md` Section 7) and read what it changes before running it.
 - AI may present a compliance score as proof of security — **always** state what the scan does not

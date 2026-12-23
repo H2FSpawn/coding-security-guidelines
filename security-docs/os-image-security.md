@@ -13,7 +13,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · CRA · UEFI Sec
 > The `sbverify`, `sbsign`, `systemd-cryptenroll` (recovery key, slot wiping) and `cryptsetup reencrypt`
 > examples were tested with systemd 255 and cryptsetup 2.7, including the failure cases; the TPM
 > policy options were checked against `systemd-cryptenroll(1)` only, without a TPM. Test them on the
-> target before relying on them. Last reviewed: 2026-12-10 (Sections 5 and 6: 2026-12-23)
+> target before relying on them. Last reviewed: 2026-12-10 (Sections 2, 5, 6, 8 and 9: 2026-12-23)
 
 ---
 
@@ -45,7 +45,17 @@ anything those binaries load afterwards — that is the job of the next stage.
 - **ALWAYS** verify the root file system as well: read-only with integrity verification (for example
   dm-verity, with the root hash inside the signed image), or encrypted with a key released only to a
   verified boot (Section 4).
-- **ALWAYS** enforce signed kernel modules and drivers in production images.
+- **ALWAYS** enforce signed kernel modules and drivers in production images — on Linux with
+  `CONFIG_MODULE_SIG_FORCE` or `module.sig_enforce=1`, otherwise unsigned modules load and only taint
+  the kernel (kernel module signing documentation).
+- **NEVER** enable test-signing or switch off driver signature enforcement on production systems
+  (Windows `bcdedit /set testsigning on` or `nointegritychecks`, shim `mokutil --disable-validation`).
+  These modes load every driver signed with any test certificate; Windows marks them with "Test Mode"
+  on the desktop. Where only test-signed drivers exist, keep them on isolated test systems and use
+  drivers from the platform's production signing process everywhere else.
+- **NEVER** import a test or vendor development certificate into a production trust store (Windows
+  certificate stores, UEFI db, shim MOK list): it then accepts everything that certificate's key ever
+  signed. Enrol a MOK only for your own production module-signing key, and record it (Section 3).
 - **ALWAYS** plan revocation: how a vulnerable bootloader or kernel is blocked on deployed systems
   (dbx updates, SBAT generation numbers for shim-based chains). The dbx variable has limited space;
   revoking by image hash does not scale (shim SBAT documentation).
@@ -175,8 +185,8 @@ evidence for the technical documentation.
   must be told apart and add a recovery key.
 - AI may generate signing steps with key files in the repository or on the build machine — **always**
   use the signing service or HSM.
-- AI may disable Secure Boot or module signature enforcement "to get it booting" — **never** accept
-  that for anything beyond a disposable test system.
+- AI may disable Secure Boot or module signature enforcement "to get it booting", or enable test-signing
+  to load a driver — **never** accept that for anything beyond a disposable test system.
 - AI may bake SSH host keys or a default password into image build scripts — **always** generate them
   per device at first boot.
 
@@ -187,6 +197,7 @@ evidence for the technical documentation.
 | ❌ Never Do | Reason |
 | --- | --- |
 | Use test or development signing keys in production images | Anyone with the test key can sign a bootable image |
+| Test-signing mode, disabled driver signature enforcement or a test CA in the trust store | Any driver signed with a test key loads with kernel privileges |
 | Keep signing keys on build machines | A compromised build host can sign malicious images |
 | Load an initrd or command line that is not covered by the signature | Boot parameters and early userspace can be replaced |
 | Bind the disk key to PCR 7 alone where versions must be distinguished | Older vulnerable signed images unlock the data |
