@@ -140,6 +140,9 @@ developer's own permissions. These rules always apply; details are in `security-
 - Include **negative test cases**: invalid input, boundary conditions, attack vectors.
 - A security test must **fail against the vulnerable code**: run it once against the unfixed
   version before trusting it. A test that never failed may not check what it claims.
+- A test script **fails** when the tool under test produces no output or cannot run — quiet or summary
+  options can suppress the very output it checks, so every case would fail, or with a careless check
+  pass.
 - Test security-relevant **library behaviour** (validation, checksums, parsing) with negative cases
   and official test vectors — see `security-docs/dependency-security.md` Section 4.1.
 - Perform **vulnerability testing** and **penetration testing** for security-critical components.

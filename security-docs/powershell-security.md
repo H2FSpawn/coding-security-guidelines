@@ -6,6 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · CWE · OWASP
 
 > This file is loaded by `security.md` when PowerShell code is in scope.
 > Global security rules always apply — see `security.md`.
+> Last reviewed: 2026-12-23 (Sections 1 and 4 only)
 
 ---
 
@@ -14,7 +15,13 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · CWE · OWASP
 - **NEVER** use `Invoke-Expression (iex)` with dynamic or user-supplied input — CWE-78 (OS Command Injection).
 - **NEVER** use aliases in scripts (e.g., `ls`, `cat`, `%`, `?`) — use full cmdlet names exclusively.
 - Set `Set-StrictMode -Version Latest` at the top of every script.
-- Set `$ErrorActionPreference = 'Stop'` at the top of every script.
+- Set `$ErrorActionPreference = 'Stop'` at the top of every script. It does **not** stop on a failing
+  native command (`git`, `netsh`, `icacls`): set `$PSNativeCommandUseErrorActionPreference = $true`
+  (PowerShell 7.4+), and in Windows PowerShell 5.1 check `$LASTEXITCODE` after every native command.
+- **NEVER** detect success of a native command by matching its output text — the text is localized
+  and changes between versions. Use the exit code or structured output.
+- **NEVER** assign to automatic variables (`$Error`, `$Input`, `$Matches`, `$_`) — PSScriptAnalyzer reports
+  it as `PSAvoidAssignmentToAutomaticVariable`.
 - **NEVER** use `-ExecutionPolicy Bypass` in production scripts.
 - **NEVER** use `Invoke-Expression`, `[ScriptBlock]::Create()`, or `Invoke-Command` with dynamic strings.
 
@@ -22,10 +29,13 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · CWE · OWASP
 # ✅ DO
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true   # PowerShell 7.4+: non-zero exit code throws
 
 # ❌ DON'T
 iex $userInput
 Invoke-Expression $dynamicString
+$error = & netsh advfirewall show allprofiles 2>&1         # overwrites the automatic $Error
+if ($output -match 'completed successfully') { }           # English only — fails silently elsewhere
 ```
 
 ---
@@ -103,6 +113,39 @@ finally {
 # ❌ DON'T
 try { Invoke-RestMethod -Uri $uri }
 catch { Write-Host $_.Exception.ToString() }  # exposes internals and URLs
+```
+
+A check whose data collection fails must say so — skipping it silently makes the report look better
+than the system is (`system-hardening-security.md` Section 5).
+
+```powershell
+# ✅ DO — every check ends as Pass, Fail or NotEvaluated, never silently skipped
+function Test-Setting {
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][scriptblock]$Collect,
+        [Parameter(Mandatory)][scriptblock]$Evaluate
+    )
+    try {
+        $global:LASTEXITCODE = 0   # a value left by an earlier native command must not count
+        $data = & $Collect
+        if ($LASTEXITCODE -ne 0) { throw "collector exited with $LASTEXITCODE" }
+        if ($null -eq $data) { throw 'collector returned no data' }
+    }
+    catch {
+        return [pscustomobject]@{ Check = $Name; Result = 'NotEvaluated'; Reason = $_.Exception.Message }
+    }
+    $result = if (& $Evaluate $data) { 'Pass' } else { 'Fail' }
+    [pscustomobject]@{ Check = $Name; Result = $result; Reason = '' }
+}
+
+Test-Setting -Name 'Firewall enabled for all profiles' `
+    -Collect { Get-NetFirewallProfile | Select-Object -ExpandProperty Enabled } `
+    -Evaluate { param($enabled) @($enabled | Where-Object { "$_" -ne 'True' }).Count -eq 0 }  # NotConfigured counts as off
+
+# ❌ DON'T — a failed collection drops the check from the report
+$profiles = Get-NetFirewallProfile -ErrorAction SilentlyContinue
+if ($profiles) { foreach ($p in $profiles) { if (-not $p.Enabled) { $alerts.Add("$($p.Name) disabled") } } }
 ```
 
 ---

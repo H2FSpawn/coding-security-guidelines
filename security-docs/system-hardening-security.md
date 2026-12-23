@@ -13,7 +13,7 @@ Aligned with: IEC 62443-3-3 · IEC 62443-4-2 · CRA · NIS2 · BSI IT-Grundschut
 > manifests: `yaml-security.md`.
 > This file describes **how** to use existing, maintained baselines. It does not contain or replace
 > their settings — always work from the current version published by their maintainer.
-> Last reviewed: 2026-12-21
+> Last reviewed: 2026-12-21 (Section 5: 2026-12-23)
 
 ---
 
@@ -111,6 +111,10 @@ Owner:       platform team          Review: at the next baseline version or by <
   accepted; everything else is a defect to fix or a deviation to document.
 - **ALWAYS** read failed and "not applicable" results, not only the score — a tool may skip checks it
   cannot evaluate in the environment (e.g., inside a container).
+- When you write your own check, a check that cannot collect its data **MUST** report the item as "not
+  evaluated", never pass it or leave it out — a missing file, a failed command or a localized output
+  text otherwise produces a cleaner report than the system deserves. Detect failure by exit code or
+  structured output (example for PowerShell: `powershell-security.md` Section 4).
 - A high score is not a proof of security: scans check configuration, not vulnerabilities in installed
   software (`dependency-security.md` Section 3) and not the design of the system.
 
