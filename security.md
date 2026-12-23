@@ -158,6 +158,18 @@ developer's own permissions. These rules always apply; details are in `security-
   14 days after a fix is available (vulnerabilities) or one month after the notification (incidents).
   Keep a vulnerability handling process and contact ready before it is needed — the clock starts when
   the manufacturer becomes aware. This is engineering guidance, not legal advice.
+- **ALWAYS** decide how long a product receives security updates (support period) before it is
+  released, and plan releases, staff and dependencies so the period can be kept. For products with
+  digital elements, the CRA requires at least five years, or the expected use time if the product is
+  expected to be in use for less (Art. 13(8)); from 11 December 2027.
+- **ALWAYS** publish the end date — at least month and year — where users see it before they buy or
+  install (download page, README, packaging), together with the type of security support offered
+  (CRA Art. 13(19), Annex II point 7). Where the product can show it, tell users when their version
+  reaches the end of support.
+- **ALWAYS** keep each security update available for at least 10 years after release, or for the rest
+  of the support period if that is longer (CRA Art. 13(9)).
+- **ALWAYS** state in the release notes when a version leaves support, and choose components whose own
+  support lasts at least as long as yours — or plan how to replace them.
 
 ---
 
