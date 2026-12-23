@@ -9,6 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Applies to all languages and all supported API frameworks
 > (Express, FastAPI, ASP.NET Core, Laravel, Spring Boot, Apollo, etc.).
+> Last reviewed: 2026-12-23 (Section 2 only)
 
 ---
 
@@ -33,6 +34,9 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **NEVER** rely on obscurity (hidden endpoints, non-standard ports) as a security control.
 - **NEVER** perform authorization checks only on the client side.
 - **ALWAYS** use middleware/guards for auth — never inline ad-hoc checks scattered across handlers.
+- **NEVER** make a check depend on whether its configuration exists (`if (secret && …)`): a missing secret,
+  policy or allowlist must stop the start or deny the request, never switch the check off (`security.md` 3.4).
+  This applies especially to endpoints for schedulers, webhooks and other machines.
 - For detailed authentication rules see `auth-security.md`.
 
 ```python
@@ -84,6 +88,35 @@ app.get("/api/v1/admin/users", (req, res) => {
   // no auth check — anyone can call this
   res.json(getAllUsers());
 });
+```
+
+```javascript
+// ✅ DO — endpoint for a scheduler, protected by a shared secret; a missing secret stops the start
+import { createHash, timingSafeEqual } from "node:crypto";
+
+const schedulerSecret = process.env.SCHEDULER_SECRET;
+if (!schedulerSecret || schedulerSecret.length < 32) {
+  throw new Error("SCHEDULER_SECRET must be set (at least 32 characters)"); // fail at startup
+}
+// Hash both sides to equal-length digests so timingSafeEqual can compare them in constant time
+const expected = createHash("sha256").update(`Bearer ${schedulerSecret}`).digest();
+
+export function isScheduler(authorizationHeader) {
+  const given = createHash("sha256").update(authorizationHeader ?? "").digest();
+  return timingSafeEqual(given, expected);
+}
+
+router.post("/api/v1/jobs/cleanup", (req, res) => {
+  if (!isScheduler(req.headers.authorization)) return res.status(401).end();
+  runCleanup();
+  res.status(204).end();
+});
+
+// ❌ DON'T — a missing secret switches the check off
+const secret = process.env.SCHEDULER_SECRET;
+if (secret && req.headers.authorization !== `Bearer ${secret}`) {
+  return res.status(401).end(); // SCHEDULER_SECRET unset → every caller gets through
+}
 ```
 
 ```csharp

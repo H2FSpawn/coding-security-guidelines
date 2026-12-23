@@ -10,6 +10,7 @@ Aligned with: OWASP Top 10 for LLM Applications 2025 · EU AI Act · GDPR · IEC
 > Writing code **with** an AI coding agent is covered by `ai-agent-security.md`.
 > Global security rules always apply — see `security.md`. Personal data: `privacy-gdpr.md`.
 > The EU AI Act notes in Section 10 are orientation, not legal advice. Last reviewed: 2026-12-21
+> (Sections 4 and 12: 2026-12-23)
 
 ---
 
@@ -99,6 +100,8 @@ input can make that decision. The tool layer is the security boundary.
 
 - **ALWAYS** expose an explicit allowlist of narrow tools; **NEVER** generic tools such as "run SQL",
   "run shell command", "fetch any URL" or "send e-mail to anyone".
+- **ALWAYS** deny when the tool policy is missing: no policy, an omitted parameter or a server or tool
+  without an allowlist entry means no access — never "all tools allowed" (`security.md` 3.4).
 - **ALWAYS** authorize every tool call against the **end user's** permissions — the model is not the
   user, and the service account is not the user.
 - **ALWAYS** validate tool arguments with a schema and re-check object ownership inside the tool.
@@ -157,6 +160,42 @@ def execute_tool_call(user, name: str, raw_args: dict, confirmed: bool = False) 
     if tool.needs_confirmation and not confirmed:
         return {"status": "confirmation_required", "tool": name, "args": args.model_dump()}
     return tool.handler(user, args)
+```
+
+With tools from several servers (for example MCP), the model only returns a **name**. Which server
+receives the call must follow from that name through a mapping the application built itself.
+
+- **ALWAYS** resolve a tool by its exact name in a registry the application controls; **NEVER** derive
+  the server, tenant or permission from parts of a name the model produced. MCP tool names need to be
+  unique only within one server and may contain dots, so `server.tool` cannot be split reliably.
+- **ALWAYS** build the qualified names when the tool lists are loaded, and reject a name that two
+  servers would share instead of letting one silently replace the other.
+
+```python
+# ✅ DO — qualified names built by the client, exact lookup, collisions rejected
+def build_registry(servers, policy) -> dict[str, tuple[str, str]]:
+    """Map qualified tool names to (server, tool) — only allowlisted tools of allowlisted servers."""
+    registry: dict[str, tuple[str, str]] = {}
+    for server in servers:
+        allowed = policy.allowed_tools.get(server.name, frozenset())  # missing entry → nothing
+        for tool_name in server.tool_names:
+            if tool_name not in allowed:
+                continue
+            qualified = f"{server.name}__{tool_name}"
+            if qualified in registry:
+                raise ValueError(f"Ambiguous tool name: {qualified}")
+            registry[qualified] = (server.name, tool_name)
+    return registry
+
+
+def resolve(registry: dict[str, tuple[str, str]], name: str) -> tuple[str, str]:
+    try:
+        return registry[name]
+    except KeyError:
+        raise PermissionError("Tool not available") from None
+
+# ❌ DON'T — the model's string decides which server is asked
+server_name, tool_name = call.name.split(".", 1)
 ```
 
 ---
@@ -290,6 +329,8 @@ Production systems keep the counter in a shared store (e.g., Redis) so all insta
 | Auto-rendered images or links to arbitrary hosts | Data exfiltration via URLs |
 | Regex filtering of Markdown output | Bypassed by reference links, autolinks, raw HTML |
 | Generic tools (run SQL, shell, fetch any URL) | Excessive agency (LLM06) |
+| Missing tool policy or allowlist entry treated as "allow all" | Fail-open tool access (LLM06) |
+| Server or permission derived from parts of a model-produced tool name | Model chooses the target (LLM06) |
 | Tool calls authorized by the service account instead of the user | Privilege escalation |
 | Consequential actions without user confirmation | Irreversible actions triggered by injection |
 | Secrets or authorization logic in the system prompt | System prompt leakage (LLM07) |
