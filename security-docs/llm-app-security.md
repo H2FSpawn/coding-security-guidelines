@@ -162,6 +162,42 @@ def execute_tool_call(user, name: str, raw_args: dict, confirmed: bool = False) 
     return tool.handler(user, args)
 ```
 
+With tools from several servers (for example MCP), the model only returns a **name**. Which server
+receives the call must follow from that name through a mapping the application built itself.
+
+- **ALWAYS** resolve a tool by its exact name in a registry the application controls; **NEVER** derive
+  the server, tenant or permission from parts of a name the model produced. MCP tool names need to be
+  unique only within one server and may contain dots, so `server.tool` cannot be split reliably.
+- **ALWAYS** build the qualified names when the tool lists are loaded, and reject a name that two
+  servers would share instead of letting one silently replace the other.
+
+```python
+# ✅ DO — qualified names built by the client, exact lookup, collisions rejected
+def build_registry(servers, policy) -> dict[str, tuple[str, str]]:
+    """Map qualified tool names to (server, tool) — only allowlisted tools of allowlisted servers."""
+    registry: dict[str, tuple[str, str]] = {}
+    for server in servers:
+        allowed = policy.allowed_tools.get(server.name, frozenset())  # missing entry → nothing
+        for tool_name in server.tool_names:
+            if tool_name not in allowed:
+                continue
+            qualified = f"{server.name}__{tool_name}"
+            if qualified in registry:
+                raise ValueError(f"Ambiguous tool name: {qualified}")
+            registry[qualified] = (server.name, tool_name)
+    return registry
+
+
+def resolve(registry: dict[str, tuple[str, str]], name: str) -> tuple[str, str]:
+    try:
+        return registry[name]
+    except KeyError:
+        raise PermissionError("Tool not available") from None
+
+# ❌ DON'T — the model's string decides which server is asked
+server_name, tool_name = call.name.split(".", 1)
+```
+
 ---
 
 ## 5. SENSITIVE DATA, SYSTEM PROMPTS & PRIVACY (LLM02, LLM07)
@@ -294,6 +330,7 @@ Production systems keep the counter in a shared store (e.g., Redis) so all insta
 | Regex filtering of Markdown output | Bypassed by reference links, autolinks, raw HTML |
 | Generic tools (run SQL, shell, fetch any URL) | Excessive agency (LLM06) |
 | Missing tool policy or allowlist entry treated as "allow all" | Fail-open tool access (LLM06) |
+| Server or permission derived from parts of a model-produced tool name | Model chooses the target (LLM06) |
 | Tool calls authorized by the service account instead of the user | Privilege escalation |
 | Consequential actions without user confirmation | Irreversible actions triggered by injection |
 | Secrets or authorization logic in the system prompt | System prompt leakage (LLM07) |
