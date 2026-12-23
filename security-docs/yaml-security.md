@@ -7,6 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when YAML files are in scope:
 > Kubernetes manifests, Helm charts, Docker Compose, CI/CD pipelines (GitHub Actions, GitLab CI, Azure Pipelines), Ansible playbooks, or any application config.
 > Global security rules always apply — see `security.md`.
+> Last reviewed: 2026-12-23 (Section 10 only)
 
 ---
 
@@ -382,7 +383,13 @@ dependencies:
 ## 10. CI/CD PIPELINE YAML (GitHub Actions / GitLab CI / Azure Pipelines)
 
 - **NEVER** hardcode secrets in pipeline YAML — use the platform's secret store (GitHub Secrets, Azure Key Vault, GitLab CI Variables).
-- **NEVER** print secrets to pipeline logs — use `::add-mask::` (GitHub Actions) or equivalent.
+- **NEVER** print secrets to pipeline logs. Stored secrets are masked automatically, but not reliably once
+  transformed (Base64, URL-encoded) or kept as structured data (JSON) — store each sensitive value as its own secret.
+- **ALWAYS** register sensitive values that are not stored secrets (tokens fetched or derived at run time) with
+  `::add-mask::` (GitHub Actions) or the platform's equivalent before they are used — pass the value through a
+  shell variable.
+- **ALWAYS** pass secrets to scripts through `env:`, never as `${{ secrets.* }}` inside `run:` — the expression is
+  pasted into the generated script — and never as command-line arguments, which other processes on the runner can read.
 - **ALWAYS** pin GitHub Actions to a full commit SHA — never to a mutable tag (`@v3`, `@main`).
 - **NEVER** use `pull_request_target` with `actions/checkout` on untrusted forks without explicit protection.
 - Restrict pipeline permissions to the minimum required — set `permissions:` explicitly.
@@ -390,7 +397,7 @@ dependencies:
 - Validate all inputs in reusable workflows — treat them as untrusted.
 
 ```yaml
-# ✅ DO — GitHub Actions: pinned SHA, masked secret, minimal permissions
+# ✅ DO — GitHub Actions: pinned SHA, secrets via env, run-time token masked, minimal permissions
 name: Build and Deploy
 
 on:
@@ -415,14 +422,25 @@ jobs:
           username: ${{ secrets.ACR_USERNAME }}   # from GitHub Secrets
           password: ${{ secrets.ACR_PASSWORD }}
 
-      - name: Mask sensitive output
+      - name: Request a short-lived deploy token
+        env:
+          API_KEY: ${{ secrets.DEPLOY_API_KEY }}   # stored secret: masked automatically, enters as a variable
         run: |
-          echo "::add-mask::${{ secrets.ACR_PASSWORD }}"
+          # printf is a shell builtin: the key reaches curl on stdin, not on its command line
+          token="$(printf 'header = "Authorization: Bearer %s"\n' "$API_KEY" \
+            | curl --fail --silent --show-error --config - https://auth.example.com/token)"
+          echo "::add-mask::$token"                 # generated at run time: register before any use
+          DEPLOY_TOKEN="$token" ./deploy.sh
 
 # ❌ DON'T — mutable action tag, hardcoded secret
 steps:
   - uses: actions/checkout@v3          # mutable — can be tampered
   - run: docker login -u admin -p SuperSecret123!  # hardcoded
+
+# ❌ DON'T — secret expression inside the script, secret on the command line
+steps:
+  - run: echo "::add-mask::${{ secrets.ACR_PASSWORD }}"        # stored secrets are masked already
+  - run: ./deploy.sh --password "${{ secrets.ACR_PASSWORD }}"   # pasted into the script, visible in `ps`
 
 # ❌ DON'T — overly broad permissions
 permissions: write-all
