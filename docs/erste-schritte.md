@@ -32,11 +32,27 @@ auskennt.
 | Claude im Browser oder in der Desktop-App | das Skill-Paket | [4](#4-claude-web-und-desktop-app) |
 | ChatGPT | das Skill-Paket oder ein Projekt | [5](#5-chatgpt) |
 | Gemini im Browser oder in der Mac-App | das Skill-Paket | [6](#6-gemini) |
-| Einem KI-Agenten im Code-Editor (Claude Code, GitHub Copilot in VS Code, Codex, …) | die Richtlinien im Projekt | [7](#7-code-editoren-und-coding-agenten) |
+| Microsoft Copilot | das Skill-Paket | [7](#7-microsoft-copilot) |
+| Einem KI-Agenten im Code-Editor (Claude Code, GitHub Copilot, Codex, …) | die Richtlinien im Projekt | [8](#8-code-editoren-und-coding-agenten) |
 
 Ein **Skill** ist ein Ordner mit Anweisungen, den ein KI-Assistent liest, wenn eine Aufgabe ihn
-braucht. Claude, ChatGPT, Gemini und viele Programmierwerkzeuge verstehen dasselbe Skill-Format. Ein
-Paket funktioniert deshalb in allen.
+braucht. Claude, ChatGPT, Gemini, Microsoft Copilot und viele Programmierwerkzeuge verstehen dasselbe
+Skill-Format. Ein Paket funktioniert deshalb in allen.
+
+### Skill-Paket oder Richtlinien im Projekt?
+
+Für die Arbeit an einem Softwareprojekt sind beide Wege möglich. Sie unterscheiden sich so:
+
+| | Skill-Paket | Richtlinien im Projekt |
+| --- | --- | --- |
+| Funktioniert in | Chat-Apps und Programmierwerkzeugen | Programmierwerkzeugen, die Projektdateien lesen |
+| Wann die Regeln gelesen werden | wenn der Assistent entscheidet, dass die Aufgabe passt | zu Beginn jeder Sitzung |
+| Verwendete Version | das hochgeladene Release | ein fester Commit, im Projekt festgehalten |
+| Aktualisieren | neues Release herunterladen und den Skill von Hand ersetzen | ein Befehl; eine optionale Prüfung beim Sitzungsstart zeigt neue Versionen |
+| Geeignet für | Chats, einzelne Fragen, kleine Skripte | Softwareprojekte, Teams |
+
+Beide Wege enthalten dieselben Regeln. Im Zweifel beginnen Sie mit dem Skill-Paket und wechseln zu den
+Richtlinien im Projekt, sobald Sie regelmäßig an einem Projekt arbeiten.
 
 ---
 
@@ -150,7 +166,35 @@ Quelle: [Create and manage skills for Gemini Apps](https://support.google.com/ge
 
 ---
 
-## 7. Code-Editoren und Coding-Agenten
+## 7. Microsoft Copilot
+
+Skills brauchen den Tarif Microsoft Copilot (Premium); in Copilot Chat (Basic) gibt es sie nicht
+(Stand Dezember 2026). Mit einem Arbeitskonto muss eventuell zuerst die Administration Agenten und
+Skills erlauben.
+
+1. In Microsoft Copilot **Home** öffnen.
+2. Mit der rechten Maustaste auf **Agents** klicken und **More agents** wählen.
+3. Im Menü **Add** den Eintrag **Upload skill** wählen, die ZIP-Datei auswählen, prüfen und speichern.
+
+Quellen: [Create and edit skills in Copilot](https://support.microsoft.com/en-us/microsoft-365-copilot/create-edit-skills-copilot),
+[Skills in Copilot Chat](https://learn.microsoft.com/en-us/plugins/build-copilot-chat-skills).
+
+### Mit einem Arbeitskonto: ein Agent mit dem Skill
+
+In Microsoft 365 Copilot können Sie den Skill auch einem Agenten hinzufügen, den Sie mit Agent Builder
+erstellen. Laut Microsoft ist dafür keine zusätzliche Microsoft-365-Copilot-Lizenz nötig.
+
+1. Einen neuen Agenten anlegen, **Skip to configure** wählen und den Reiter **Configure** öffnen.
+2. **Skills** aufklappen, **Add** wählen und die ZIP-Datei hochladen.
+
+Alle, die den Agenten nutzen dürfen, können seine Dateien sehen. Für diesen öffentlichen Text ist das
+unproblematisch; denken Sie daran, bevor Sie demselben Agenten andere Dateien hinzufügen.
+
+Quelle: [Add skills to agents in Agent Builder](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/agent-builder-add-skills).
+
+---
+
+## 8. Code-Editoren und Coding-Agenten
 
 Für Softwareprojekte gibt es zwei Wege. Der erste wird empfohlen: Die Anweisungen werden dann in jeder
 Sitzung gelesen, ein Skill dagegen nur, wenn der Assistent entscheidet, dass er zur Aufgabe passt.
@@ -166,6 +210,18 @@ eine kurze Anweisungsdatei, die dem Assistenten sagt, dass er die Richtlinien le
   `templates/AGENTS.md` kopieren
 
 Die Befehle stehen im [README](../README.md#adding-to-a-new-project) (auf Englisch).
+
+### GitHub Copilot
+
+Welche Anweisungsdatei GitHub Copilot liest, hängt davon ab, wo Sie es nutzen (Stand Dezember 2026):
+
+- Der Cloud-Agent, Copilot CLI und Code Review auf GitHub.com lesen `AGENTS.md`.
+- Copilot Chat in VS Code, Visual Studio, JetBrains-IDEs, Xcode und auf GitHub.com liest
+  `.github/copilot-instructions.md`. Kopieren Sie den Inhalt von `templates/AGENTS.md` zusätzlich in
+  diese Datei, damit auch der Chat den Richtlinien folgt.
+- Skills funktionieren in VS Code, Copilot CLI und im Cloud-Agenten — siehe die Tabelle unten.
+
+Quelle: [Support for different types of custom instructions](https://docs.github.com/en/copilot/reference/custom-instructions-support).
 
 ### Alternative: der Skill-Ordner
 
@@ -185,7 +241,7 @@ Quellen: [Claude Code skills](https://code.claude.com/docs/en/skills),
 
 ---
 
-## 8. Prüfen, ob es wirkt
+## 9. Prüfen, ob es wirkt
 
 Bitten Sie Ihren Assistenten um etwas Kleines, zum Beispiel: *„Schreib ein Python-Skript, das einen
 Benutzernamen von der Kommandozeile liest und ihn in einer Datenbank sucht.“* Am Ende der Antwort
@@ -197,16 +253,40 @@ coding-security-guidelines.“*
 
 ---
 
-## 9. Auf dem neuesten Stand bleiben
+## 10. Was Sie fragen können
+
+Die Richtlinien wirken im Hintergrund, während der Assistent Code schreibt. Sie können sie auch direkt
+ansprechen. Einige Beispiele:
+
+| Sie fragen | Was Sie bekommen sollten |
+| --- | --- |
+| *„Prüf dieses Skript auf Sicherheitsprobleme, bevor ich es ausführe.“* | eine Liste der Probleme nach Schwere, jeweils mit Lösung |
+| *„Meine Website soll ein Kontaktformular bekommen, das die Nachrichten speichert. Schreib es.“* | Eingabeprüfung, Schutz vor Injection und einen Hinweis, welche personenbezogenen Daten es wie lange speichert |
+| *„Wie speichere ich die Passwörter meiner Nutzer?“* | ein aktuelles Verfahren zum Passwort-Hashing und warum einfache Hashes nicht reichen |
+| *„Darf ich unsere Kundenliste zur Auswertung an einen KI-Dienst schicken?“* | die Datenschutzfragen, die vorher zu klären sind, und wie Sie weniger Daten senden |
+| *„Prüf mein Dockerfile anhand der Richtlinien.“* | Befunde mit der Regel, aus der sie stammen |
+| *„Ich will dieses Paket in mein Projekt aufnehmen. Was sollte ich prüfen?“* | die Prüfungen aus den Abhängigkeitsregeln: Herausgeber, Alter, bekannte Schwachstellen |
+
+Fügen Sie nur Code und Konfiguration ein, die keine Passwörter, Schlüssel oder personenbezogenen Daten
+enthalten (Abschnitt 13).
+
+---
+
+## 11. Auf dem neuesten Stand bleiben
 
 Die Richtlinien ändern sich, wenn neue Risiken oder bessere Vorgehensweisen bekannt werden. Um über
 neue Versionen informiert zu werden, klicken Sie oben in diesem Repository auf GitHub auf
 **Watch → Custom → Releases** (dafür ist ein kostenloses GitHub-Konto nötig). Bei einer neuen Version
 das Paket erneut herunterladen und prüfen (Abschnitt 3) und den alten Skill in Ihrer App ersetzen.
 
+Nutzen Sie die Richtlinien im Projekt, kann die Anweisungsdatei aus `templates/` zu Beginn einer
+Sitzung prüfen, ob es neue Versionen gibt, und Sie fragen, bevor sie aktualisiert. Das
+[README](../README.md#getting-notified-about-new-versions) (auf Englisch) erklärt, wie Sie das ein- und
+ausschalten und wie Sie auch ohne KI-Assistenten benachrichtigt werden.
+
 ---
 
-## 10. Die Richtlinien verbessern
+## 12. Die Richtlinien verbessern
 
 Bemerkt der Assistent, dass eine Regel fehlt, falsch oder veraltet ist, bietet er Ihnen einen Entwurf
 für eine Verbesserung an. Er kann ihn nicht selbst absenden — Sie entscheiden.
@@ -224,7 +304,7 @@ jede Schwachstelle, die noch nicht behoben ist.
 
 ---
 
-## 11. Ihre Daten
+## 13. Ihre Daten
 
 Das Skill-Paket enthält nur den öffentlichen Richtlinientext. Wenn Sie es hochladen, geben Sie nichts
 über sich preis. Was Sie in die Chat-App eingeben, verarbeitet der jeweilige Anbieter nach seinen
@@ -233,7 +313,7 @@ Inhalte in einen Chat ein — ob mit oder ohne diese Richtlinien.
 
 ---
 
-## 12. Begriffe in dieser Anleitung
+## 14. Begriffe in dieser Anleitung
 
 | Begriff | Bedeutung |
 | --- | --- |
