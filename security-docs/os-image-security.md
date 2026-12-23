@@ -13,7 +13,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · CRA · UEFI Sec
 > The `sbverify`, `sbsign`, `systemd-cryptenroll` (recovery key, slot wiping) and `cryptsetup reencrypt`
 > examples were tested with systemd 255 and cryptsetup 2.7, including the failure cases; the TPM
 > policy options were checked against `systemd-cryptenroll(1)` only, without a TPM. Test them on the
-> target before relying on them. Last reviewed: 2026-12-10 (Section 6: 2026-12-23)
+> target before relying on them. Last reviewed: 2026-12-10 (Sections 5 and 6: 2026-12-23)
 
 ---
 
@@ -126,7 +126,7 @@ systemd-cryptenroll --wipe-slot=password --tpm2-device=auto --tpm2-pcrs=7 /dev/s
   everything the image ships (`security.md` Section 3.6).
 - **NEVER** allow root login with a password; use key-based or individual accounts.
 - **NEVER** ship shared default credentials. Generate a unique initial secret per device or force a
-  change at first login.
+  change at first login. Applications: `auth-security.md` Section 1.
 - **ALWAYS** generate per-device identities at first boot: SSH host keys, machine ID, TLS keys.
 - **NEVER** leave development banners, debug consoles, serial getty, debug services or test accounts
   in production images.
