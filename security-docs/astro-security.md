@@ -742,7 +742,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // clientAddress throws on prerendered routes (PrerenderClientAddressNotAvailable) — it never
   // returns undefined, so a `?? 'unknown'` fallback does not help
   if (limit && !context.isPrerendered) {
-    // Use IP + path as key (consider X-Forwarded-For only if behind trusted proxy)
+    // Use IP + path as key. Behind a proxy, check how your adapter determines clientAddress —
+    // never use X-Forwarded-For without a trusted-proxy setting (api-security.md Section 5)
     const ip  = context.clientAddress;
     const key = `${ip}:${pathname}`;
     const now = Date.now();

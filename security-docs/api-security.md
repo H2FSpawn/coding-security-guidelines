@@ -9,7 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Applies to all languages and all supported API frameworks
 > (Express, FastAPI, ASP.NET Core, Laravel, Spring Boot, Apollo, etc.).
-> Last reviewed: 2026-12-23 (Sections 2, 13 and 14 only)
+> Last reviewed: 2026-12-23 (Sections 2, 5, 13 and 14 only)
 
 ---
 
@@ -354,11 +354,25 @@ app.get("/api/v1/orders/:orderId", authMiddleware, async (req, res) => {
 - **NEVER** rely solely on client IP for rate limiting — authenticated rate limiting per user is stronger.
 - **ALWAYS** return `429 Too Many Requests` with a `Retry-After` header.
 - Use a distributed rate limiter (e.g., Redis-backed) in multi-instance deployments.
+- **NEVER** take the client IP from `X-Forwarded-For`, `Forwarded` or similar headers unless the request
+  came through a proxy you trust. The client can send these headers itself: whoever rotates a fake
+  first entry gets a fresh limit on every request. Use the entry your own proxy added — counted from the
+  right — and make the application reachable only through that proxy.
+- **ALWAYS** configure the trusted proxies in the framework instead of parsing the header yourself: the
+  number of proxy hops or their addresses (Express `trust proxy`, ASP.NET Core `ForwardedHeadersOptions`
+  with `KnownProxies` / `KnownNetworks`, Werkzeug `ProxyFix(x_for=1)`). Behind a proxy **without** this
+  setting, every client has the proxy's address — one client exhausts the limit for all.
+- The same applies wherever the client IP is used for a decision or recorded as evidence: IP allowlists,
+  bans, geo rules and audit logs.
 
 ```javascript
 // ✅ DO — Express: rate limiting with express-rate-limit + Redis store
 import { rateLimit } from "express-rate-limit";
 import { RedisStore } from "rate-limit-redis";
+
+// Exactly one reverse proxy in front of the app: req.ip is the address that proxy added.
+// Use the proxy's address or subnet instead of a count if the path can differ.
+app.set("trust proxy", 1);
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,  // 15 minutes
@@ -375,6 +389,9 @@ app.post("/api/v1/auth/login", authLimiter, loginHandler);
 
 // ❌ DON'T — no rate limiting on auth endpoint
 app.post("/api/v1/auth/login", loginHandler);
+
+// ❌ DON'T — trusts every X-Forwarded-For entry: req.ip is the client-supplied first one
+app.set("trust proxy", true);
 ```
 
 ```python
@@ -725,6 +742,7 @@ async function fetchEntriesUnchecked(url, token) {
 | Missing ownership checks on resource access | BOLA / IDOR (CWE-862) |
 | No input validation on API inputs | Injection, logic bypass (CWE-20) |
 | No rate limiting on auth/sensitive endpoints | Brute force, DoS (CWE-770) |
+| Client IP from `X-Forwarded-For` without a trusted-proxy setting | Rate limits, bans and allowlists bypassed (CWE-348) |
 | Raw ORM objects in API responses | Sensitive field exposure (CWE-213) |
 | Stack traces or DB errors in responses | Information disclosure (CWE-209) |
 | Using a response body without checking the status | Expired credentials silently read as "no data" (CWE-754) |
