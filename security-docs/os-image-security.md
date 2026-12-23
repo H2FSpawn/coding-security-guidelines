@@ -13,7 +13,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · CRA · UEFI Sec
 > The `sbverify`, `sbsign`, `systemd-cryptenroll` (recovery key, slot wiping) and `cryptsetup reencrypt`
 > examples were tested with systemd 255 and cryptsetup 2.7, including the failure cases; the TPM
 > policy options were checked against `systemd-cryptenroll(1)` only, without a TPM. Test them on the
-> target before relying on them. Last reviewed: 2026-12-10
+> target before relying on them. Last reviewed: 2026-12-10 (Section 6: 2026-12-23)
 
 ---
 
@@ -144,6 +144,8 @@ systemd-cryptenroll --wipe-slot=password --tpm2-device=auto --tpm2-pcrs=7 /dev/s
   still trusted and not revoked.
 - **ALWAYS** keep the update signing key separate from the boot signing key where the platform allows
   it, and document what happens when one of them is compromised.
+- **ALWAYS** plan the update mechanism, its signing keys and certificates for the whole support period
+  (`security.md` Section 3.10) — a certificate or key that expires earlier ends updates in the field.
 
 ---
 
