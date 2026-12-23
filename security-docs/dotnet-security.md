@@ -6,6 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when .NET or C# code is in scope.
 > Global security rules always apply — see `security.md`.
+> Last reviewed: 2026-12-23 (Section 1 only)
 
 ---
 
@@ -15,6 +16,10 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **ALWAYS** enable nullable reference types (`<Nullable>enable</Nullable>`) to reduce null-related bugs.
 - **ALWAYS** enable warnings as errors in CI (`<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`).
 - **NEVER** suppress security-relevant compiler warnings (e.g., CA2100, CA3001–CA3147).
+- **NEVER** build a regular expression from user-controlled text — escape it with `Regex.Escape()`. For
+  patterns that run on external input, set a match timeout (the default is infinite) or use
+  `RegexOptions.NonBacktracking` (.NET 7+, linear time) to prevent ReDoS (CWE-1333). Neither is a
+  security boundary for patterns supplied by users: never accept those.
 - Use **Roslyn Analyzers** and **`Microsoft.CodeAnalysis.NetAnalyzers`** in every project.
 - Run **`dotnet publish`** with `--configuration Release` — never ship Debug builds to production.
 

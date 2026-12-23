@@ -6,6 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when Python code is in scope.
 > Global security rules always apply — see `security.md`.
+> Last reviewed: 2026-12-23 (Section 1 only)
 
 ---
 
@@ -15,6 +16,10 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **ALWAYS** use virtual environments (`venv` or `poetry`) to isolate dependencies.
 - **NEVER** use `eval()`, `exec()`, or `compile()` with dynamic or user-controlled input — CWE-95 (Code Injection).
 - **NEVER** use `__import__()` with user-controlled strings.
+- **NEVER** build a regular expression from user-controlled text — escape it with `re.escape()` and
+  bound its length, or compare exactly (`casefold()`) where no pattern is needed. `re` has no timeout:
+  a nested quantifier such as `(a+)+` on a crafted input blocks the worker (ReDoS, CWE-1333). Never
+  accept patterns from users; if a feature requires it, use a linear-time engine (e.g., RE2).
 - Run **Bandit** as a mandatory SAST step in every CI/CD pipeline.
 - Enable **type hints** and run **`mypy`** in strict mode to catch type-related bugs early.
 
