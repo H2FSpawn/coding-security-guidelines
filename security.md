@@ -46,7 +46,7 @@ Before accepting AI-generated code, answer each question with "yes":
 
 - **Licensing:** Is every copied or adapted piece of third-party code compatible with the project license?
 - **Personal data:** Is personal data kept out of logs and stored or transmitted only encrypted?
-- **Secrets and defaults:** Are there no embedded credentials and no insecure default settings?
+- **Secrets and defaults:** Are there no embedded credentials, no shared default accounts and no insecure default settings?
 - **Failure behaviour:** Does the code fail safely, without hidden single points of failure?
 - **Equal treatment:** Is the logic free of rules that disadvantage people based on personal attributes?
 - **Regulation:** Does it respect GDPR, the EU AI Act and applicable export restrictions?

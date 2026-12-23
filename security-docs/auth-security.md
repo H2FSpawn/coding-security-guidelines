@@ -9,6 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Applies to all languages and all supported frameworks
 > (Express, FastAPI, ASP.NET Core, Laravel, Spring Boot, etc.).
+> Last reviewed: 2026-12-23 (Section 1 only)
 
 ---
 
@@ -23,6 +24,53 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **NEVER** perform authorization checks only on the client side — always enforce server-side.
 - **ALWAYS** invalidate sessions and tokens immediately on logout and password change.
 - Run **automated auth testing** (e.g., OWASP ZAP, Burp Suite) in the CI/CD pipeline.
+- **NEVER** ship an application with a shared default account or password (CWE-1392, CWE-798) — a
+  password printed in the manual is known to everyone. Generate a unique credential per installation,
+  or let the operator set one in a setup step that is the **only** thing the service answers until an
+  administrator exists. The setup step disappears once it is done (CRA Annex I Part I (2)(b) and (d)).
+- **ALWAYS** document every pre-configured account, key and certificate the product ships, and how
+  to replace or disable it. Images and devices: `os-image-security.md` Section 5.
+
+```python
+# ✅ DO — no default account: until an administrator exists, only the setup step answers
+import hmac
+import os
+import secrets
+from pathlib import Path
+
+SETUP_TOKEN_FILE = Path("/var/lib/myapp/setup-token")  # in the service's own data directory
+
+
+def ensure_setup_token() -> None:
+    """At startup without an administrator: create a one-time setup token for the operator.
+
+    The file is readable only by the service account; the token is never logged.
+    """
+    if admin_exists() or SETUP_TOKEN_FILE.exists():
+        return
+    fd = os.open(SETUP_TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as file:
+        file.write(secrets.token_urlsafe(32))
+
+
+def setup_gate(path: str) -> int | None:
+    """Return a status code that blocks the request, or None to let it through."""
+    if admin_exists():
+        return 404 if path == "/setup" else None  # setup disappears once it is done
+    return None if path == "/setup" else 503      # nothing else answers before setup
+
+
+def complete_setup(token: str, username: str, password: str) -> None:
+    expected = SETUP_TOKEN_FILE.read_text().strip()
+    if not hmac.compare_digest(token.encode(), expected.encode()):
+        raise PermissionError("invalid setup token")
+    validate_new_password(password)                     # length and breach check (Section 2)
+    create_first_admin(username, hash_password(password))  # atomic: fails if an admin exists
+    SETUP_TOKEN_FILE.unlink()                            # single use
+
+# ❌ DON'T — the same account on every installation
+create_first_admin("admin", hash_password("admin"))  # documented in the manual = known to everyone
+```
 
 ---
 
@@ -618,6 +666,7 @@ async def update_user(user_id: UUID, body: UpdateUserRequest):
 | ❌ Never Use | Reason |
 | --- | --- |
 | Plaintext or reversible password storage | Credential exposure (CWE-256, CWE-257) |
+| Shared default account or password shipped with the product | Every installation is open with a known password (CWE-1392) |
 | MD5 / SHA-1 / plain SHA-256 for passwords | Cryptographically broken (CWE-916) |
 | Custom cryptographic auth schemes | Unvetted implementation (CWE-327) |
 | Different error messages for wrong password vs. unknown user | Username enumeration (CWE-204) |
