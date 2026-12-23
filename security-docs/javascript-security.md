@@ -6,6 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when JavaScript or Node.js code is in scope.
 > Global security rules always apply — see `security.md`.
+> Last reviewed: 2026-12-23 (Sections 3, 12 and 13 only)
 
 ---
 
@@ -55,6 +56,15 @@ const apiKey = "sk-abc123secret";
 - Use libraries such as **`validator.js`** or **`joi`** for structured validation.
 - Sanitize HTML output with **`DOMPurify`** (browser) or **`sanitize-html`** (Node.js).
 - **NEVER** embed raw user data directly into SQL, shell commands, HTML, or URLs.
+- **NEVER** build a regular expression from user-controlled text (CWE-1333). `.*` then matches
+  every value, `admin|alice` several, and a pattern like `(a+)+$` blocks the event loop for seconds
+  (ReDoS). To find an equal value, compare exactly (normalised, case-folded) — no pattern is needed.
+  Where a pattern is really needed (search), escape the input with `RegExp.escape()` (Node.js 24+,
+  Baseline 2025 in browsers) and bound its length.
+- **NEVER** accept regular expressions from users. If a feature requires it, use a linear-time engine
+  (e.g., RE2) with limits on pattern and input length.
+- Check your own patterns for nested quantifiers (`(a+)+`, `(a|a)*`) when they run on external input —
+  they can backtrack exponentially even without user-supplied patterns.
 
 ```javascript
 // ✅ DO — validate input
@@ -76,6 +86,19 @@ const clean = DOMPurify.sanitize(dirtyHtml);
 
 // ❌ DON'T
 element.innerHTML = req.body.userInput;
+```
+
+```javascript
+// ✅ DO — equality: exact, case-insensitive comparison, no pattern at all
+const wanted = name.normalize("NFC").toLowerCase();
+const match = profiles.find((p) => p.name.normalize("NFC").toLowerCase() === wanted);
+
+// ✅ DO — search: escape and bound the input before it becomes part of a pattern
+if (term.length > 64) throw new RangeError("search term too long");
+const re = new RegExp(RegExp.escape(term), "i");
+
+// ❌ DON'T — the user's text becomes part of the pattern
+const re = new RegExp(`^${name}$`, "i"); // ".*" matches every name; "(a+)+" can block the event loop
 ```
 
 ---
@@ -299,6 +322,8 @@ const data = require("node-serialize").unserialize(userInput);
 - **Always** verify AI-suggested npm packages on npmjs.com — existence alone proves nothing (slopsquatting; checklist in `ai-agent-security.md` Section 7).
 - AI may suggest `rejectUnauthorized: false` — **always** remove it.
 - AI may suggest CORS with `origin: '*'` — **always** restrict it.
+- AI often builds ``new RegExp(`^${input}$`, "i")`` for case-insensitive lookups — **always** replace it
+  with an exact comparison or escape the input.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
   the AI tool on commits with AI-generated changes (`security.md` Section 4).
 
@@ -316,6 +341,7 @@ const data = require("node-serialize").unserialize(userInput);
 | Hardcoded secrets in source code                     | Credential exposure              |
 | Secrets in frontend code                             | Publicly visible                 |
 | Accepting `__proto__` / `constructor` as object keys | Prototype Pollution (CWE-1321)   |
+| `new RegExp()` with unescaped user input             | ReDoS, injection (CWE-1333)      |
 | `origin: '*'` for authenticated endpoints            | CSRF / data leak                 |
 | Open dependency ranges (`^`, `~`) in production      | Supply chain risk                |
 | Unverified AI-suggested npm packages                 | Slopsquatting / typosquatting    |

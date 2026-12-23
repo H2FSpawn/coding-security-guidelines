@@ -6,6 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when TypeScript or Node.js code is in scope.
 > Global security rules always apply — see `security.md`.
+> Last reviewed: 2026-12-23 (Section 5 only)
 
 ---
 
@@ -143,6 +144,10 @@ const result = await client.query(
 - **NEVER** pass unsanitized user input directly into MongoDB query objects.
 - **ALWAYS** validate query parameters with Zod before using them in queries.
 - **NEVER** use MongoDB `$where` or server-side JavaScript evaluation with user data.
+- **NEVER** pass user input as a `$regex` value. For case-insensitive equality use an exact match on a
+  field or index with a case-insensitive collation; for search, escape the input (`RegExp.escape()`) and
+  bound its length. Unescaped, `.*` matches the first document and nested quantifiers tie up the
+  database (`javascript-security.md` Section 3).
 - Use `mongoose` schema validation as an additional layer — not as the sole defense.
 - Sanitize inputs with **`mongo-sanitize`** or equivalent to strip `$` operators.
 
@@ -165,6 +170,9 @@ const user = await User.findOne({ username: req.body.username });
 
 // ❌ DON'T —$where with user input
 await User.findOne({ $where: `this.username === '${req.body.username}'` });
+
+// ❌ DON'T — user text as $regex: ".*" returns the first user, "(a+)+$" ties up the database
+await User.findOne({ username: { $regex: `^${username}$`, $options: "i" } });
 ```
 
 ---
