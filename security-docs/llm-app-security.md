@@ -10,7 +10,7 @@ Aligned with: OWASP Top 10 for LLM Applications 2025 · EU AI Act · GDPR · IEC
 > Writing code **with** an AI coding agent is covered by `ai-agent-security.md`.
 > Global security rules always apply — see `security.md`. Personal data: `privacy-gdpr.md`.
 > The EU AI Act notes in Section 10 are orientation, not legal advice. Last reviewed: 2026-12-21
-> (Sections 4 and 12: 2026-12-23)
+> (Sections 4, 5 and 12: 2026-12-23)
 
 ---
 
@@ -206,12 +206,35 @@ server_name, tool_name = call.name.split(".", 1)
   assume it will be extracted.
 - **ALWAYS** send the model only the data the task needs; redact or pseudonymise personal data first
   (`privacy-gdpr.md`).
+- **ALWAYS** scan the **complete** content for secrets and personal data before any part of it is sent,
+  and redact **before** truncating, chunking or selecting excerpts. A value cut at the excerpt boundary
+  no longer matches the pattern and leaves partly unredacted. Use the rules of a maintained secret
+  scanner rather than a few own patterns (`secrets-security.md` Section 3).
+- **ALWAYS** show users what will leave before content they own (files, repositories, documents,
+  recordings) goes to a remote model — which items, their size, and what the scan found — and send only
+  after an explicit action. Sending is never the default, and declining must not break the rest of the
+  feature.
 - **ALWAYS** check the provider contract before sending personal data: data processing agreement,
   no training on your data, retention period, processing region and transfers.
 - **ALWAYS** treat stored prompts, responses and chat histories as personal data: retention limits,
   masking in logs, inclusion in access and deletion requests.
 - **NEVER** let a model make decisions with legal or similarly significant effects on a person without
   human review (GDPR Art. 22).
+
+```python
+# ✅ DO — redact the complete text first, then cut the excerpt
+import re
+
+SECRET = re.compile(r"AKIA[0-9A-Z]{16}")  # example rule; use the rules of a maintained secret scanner
+
+
+def excerpt_for_model(text: str, limit: int) -> str:
+    return SECRET.sub("[REDACTED]", text)[:limit]
+
+
+# ❌ DON'T — cut first: a key that crosses the limit no longer matches and leaves partly
+excerpt = SECRET.sub("[REDACTED]", text[:limit])
+```
 
 ---
 
@@ -338,6 +361,8 @@ Production systems keep the counter in a shared store (e.g., Redis) so all insta
 | Pickle model files or `trust_remote_code` from unreviewed sources | Code execution on load (LLM03) |
 | No token, cost or rate limits | Denial of wallet (LLM10) |
 | Personal data to a provider without a processing agreement | GDPR violation |
+| Truncating or chunking before redacting | Secrets split at the boundary leave unredacted |
+| Sending user files to a remote model by default, without a preview | Disclosure the user did not choose |
 | Undisclosed AI interaction or unmarked synthetic content | EU AI Act transparency obligations |
 
 ---
