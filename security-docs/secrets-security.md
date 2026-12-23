@@ -530,7 +530,7 @@ git remote set-url origin https://ghp_xxxxxxxxxxxx@github.com/example/repo.git
 - AI may suggest the `none` JWT algorithm for testing — **never** use in any environment.
 - AI may suggest printing environment variables for debugging — **never** log secrets.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

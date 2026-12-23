@@ -659,7 +659,7 @@ writing to disk) — only together with central forwarding and an alert on the c
 - AI may omit security event logging entirely — **always** add explicit log entries for auth, authz, and admin events.
 - AI may suggest `console.log` in production Node.js — **always** use a structured logger (Pino, Winston) with log levels.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

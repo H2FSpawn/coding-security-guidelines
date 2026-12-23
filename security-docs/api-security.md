@@ -730,7 +730,7 @@ async function fetchEntriesUnchecked(url, token) {
 - AI often writes webhook handlers that parse the payload and act on it without checking the signature —
   **always** add the verification and a test with a forged request.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

@@ -168,6 +168,8 @@ developer's own permissions. These rules always apply; details are in `security-
 - Record AI assistance in version control, not in code comments: every commit with AI-generated
   changes carries a `Co-Authored-By:` trailer naming the AI tool; the human review is documented by
   the pull request approval. This keeps provenance traceable without names or stale comments in code.
+  The trailer is never stripped or blocked — by hooks, CI checks or rewritten history: reviewers rely
+  on it to apply the mandatory review.
 - All public functions/methods/classes: docstrings or XML doc comments.
 - Document **why**, not just **what** — especially for security decisions.
 - All AI-generated code: **mandatory human review** before merge.

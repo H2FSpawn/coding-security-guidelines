@@ -490,7 +490,7 @@ app.use(express.json()); // no size limit — DoS risk
 - AI may suggest `md5` or `sha1` for passwords — **always** use `bcrypt` or `argon2`.
 - **NEVER** install AI-suggested npm packages without verifying them on npmjs.com.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

@@ -218,6 +218,8 @@ descriptions are read by the model, which makes them a prompt-injection channel 
 - **ALWAYS** show the diff and the target before an irreversible Git operation and keep a backup
   (e.g., `git clone --mirror`) before rewriting history.
 - **ALWAYS** mark agent-authored commits with a `Co-Authored-By` trailer so their origin stays traceable.
+  **NEVER** remove it, and never add hooks or CI checks that reject commits or pull requests because
+  they mention AI assistance — that hides which changes need the AI review.
 - Before an agent helps with a contribution to **someone else's** project, **ALWAYS** read the
   project's AI policy (`AI_POLICY.md`, `AGENTS.md`, contributing guide). The agent **NEVER** opens
   issues or pull requests or posts comments on its own: it drafts, the human reviews, understands and

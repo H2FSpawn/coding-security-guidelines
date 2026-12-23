@@ -812,7 +812,7 @@ npm update astro
 - AI may omit CSP headers — **always** set a strict CSP in middleware.
 - AI may suggest `sourcemap: true` in production — **always** set `sourcemap: false`.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

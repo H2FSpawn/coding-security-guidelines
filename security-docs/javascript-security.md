@@ -325,7 +325,7 @@ const data = require("node-serialize").unserialize(userInput);
 - AI often builds ``new RegExp(`^${input}$`, "i")`` for case-insensitive lookups — **always** replace it
   with an exact comparison or escape the input.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

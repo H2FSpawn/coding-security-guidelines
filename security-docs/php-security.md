@@ -685,7 +685,7 @@ echo "composer.lock" >> .gitignore   # non-reproducible builds, unknown vulnerab
 - AI may suggest `move_uploaded_file()` to the web root — **always** store outside web root.
 - AI may omit `declare(strict_types=1)` — **always** add it at the top of every file.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 

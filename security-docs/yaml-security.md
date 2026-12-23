@@ -679,7 +679,7 @@ spec:
   into `env:` and quote the variable.
 - AI may omit `NetworkPolicy` — **always** add default deny-all + explicit allowlist.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
-  the AI tool on commits with AI-generated changes (`security.md` Section 4).
+  the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 
