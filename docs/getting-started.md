@@ -27,11 +27,27 @@ legal advice, and it does not replace a review by a person who understands secur
 | Claude in the browser or the desktop app | the skill package | [4](#4-claude-web-and-desktop-app) |
 | ChatGPT | the skill package, or a project | [5](#5-chatgpt) |
 | Gemini in the browser or the Mac app | the skill package | [6](#6-gemini) |
-| An AI agent in your code editor (Claude Code, GitHub Copilot in VS Code, Codex, …) | the guidelines in your project | [7](#7-code-editors-and-coding-agents) |
+| Microsoft Copilot | the skill package | [7](#7-microsoft-copilot) |
+| An AI agent in your code editor (Claude Code, GitHub Copilot, Codex, …) | the guidelines in your project | [8](#8-code-editors-and-coding-agents) |
 
 A **skill** is a folder of instructions that an AI assistant reads when a task needs it. Claude,
-ChatGPT, Gemini and many coding tools understand the same skill format, so one package works in all
-of them.
+ChatGPT, Gemini, Microsoft Copilot and many coding tools understand the same skill format, so one
+package works in all of them.
+
+### Skill package or guidelines in the project?
+
+For coding work in a project, both ways are possible. They differ like this:
+
+| | Skill package | Guidelines in the project |
+| --- | --- | --- |
+| Works in | chat apps and coding tools | coding tools that read project files |
+| When the rules are read | when the assistant decides the task fits | at the start of every session |
+| Version in use | the release you uploaded | a fixed commit, recorded in the project |
+| Updating | download the new release and replace the skill by hand | one command; an optional check at session start shows new versions |
+| Suited for | chats, single questions, quick scripts | software projects, teams |
+
+Both ways contain the same rules. If you are unsure, start with the skill package; move to the
+guidelines in the project once you work on a project regularly.
 
 ---
 
@@ -141,7 +157,35 @@ Source: [Create and manage skills for Gemini Apps](https://support.google.com/ge
 
 ---
 
-## 7. Code editors and coding agents
+## 7. Microsoft Copilot
+
+Skills need the plan Microsoft Copilot (Premium); they are not available in Copilot Chat (Basic)
+(checked December 2026). With a work account, your administrator may have to allow agents and
+skills first.
+
+1. In Microsoft Copilot open **Home**.
+2. Right-click **Agents** and choose **More agents**.
+3. Choose **Upload skill** from the **Add** drop-down, select the ZIP file, review and save.
+
+Sources: [Create and edit skills in Copilot](https://support.microsoft.com/en-us/microsoft-365-copilot/create-edit-skills-copilot),
+[Skills in Copilot Chat](https://learn.microsoft.com/en-us/plugins/build-copilot-chat-skills).
+
+### With a work account: an agent with the skill
+
+In Microsoft 365 Copilot you can also add the skill to an agent you build with Agent Builder. According
+to Microsoft this needs no Microsoft 365 Copilot add-on licence.
+
+1. Create a new agent, choose **Skip to configure** and open the **Configure** tab.
+2. Expand **Skills**, select **Add** and upload the ZIP file.
+
+Everyone who can use the agent can see its files. For this public text that is fine; keep it in mind
+before you add other files to the same agent.
+
+Source: [Add skills to agents in Agent Builder](https://learn.microsoft.com/en-us/microsoft-365-copilot/extensibility/agent-builder-add-skills).
+
+---
+
+## 8. Code editors and coding agents
 
 For software projects there are two ways. The first one is recommended, because the instructions are
 read in every session, while a skill is only used when the assistant decides it fits the task.
@@ -156,6 +200,18 @@ file that tells the assistant to read them:
 - `AGENTS.md` for GitHub Copilot, Codex and other agents that read it — copy `templates/AGENTS.md`
 
 The commands are in the [README](../README.md#adding-to-a-new-project).
+
+### GitHub Copilot
+
+Which instruction file GitHub Copilot reads depends on where you use it (checked December 2026):
+
+- The cloud agent, Copilot CLI and code review on GitHub.com read `AGENTS.md`.
+- Copilot Chat in VS Code, Visual Studio, JetBrains IDEs, Xcode and on GitHub.com reads
+  `.github/copilot-instructions.md`. Copy the content of `templates/AGENTS.md` into this file as well,
+  so that Chat follows the guidelines, too.
+- Skills work in VS Code, Copilot CLI and the cloud agent — see the table below.
+
+Source: [Support for different types of custom instructions](https://docs.github.com/en/copilot/reference/custom-instructions-support).
 
 ### Alternative: the skill folder
 
@@ -175,7 +231,7 @@ Sources: [Claude Code skills](https://code.claude.com/docs/en/skills),
 
 ---
 
-## 8. Check that it works
+## 9. Check that it works
 
 Ask your assistant to write something small, for example: *"Write a Python script that reads a
 username from the command line and looks it up in a database."* The answer should end with a line
@@ -187,16 +243,39 @@ coding-security-guidelines skill."*
 
 ---
 
-## 9. Keep it up to date
+## 10. What you can ask
+
+The guidelines work in the background while the assistant writes code. You can also ask for them
+directly. A few examples:
+
+| You ask | What you should get |
+| --- | --- |
+| *"Check this script for security problems before I run it."* | a list of problems by severity, each with a fix |
+| *"My website should have a contact form that stores the messages. Write it."* | input checks, protection against injection, and a note on which personal data it stores and for how long |
+| *"How do I store the passwords of my users?"* | a current password hashing method and why simple hashes are not enough |
+| *"Is it okay to send our customer list to an AI service for analysis?"* | the privacy questions to settle first, and how to send less data |
+| *"Review my Dockerfile against the guidelines."* | findings with the rule they come from |
+| *"I want to add this package to my project. What should I check?"* | the checks from the dependency rules: publisher, age, known vulnerabilities |
+
+Paste only code and configuration that contains no passwords, keys or personal data (Section 13).
+
+---
+
+## 11. Keep it up to date
 
 The guidelines change when new risks or better practices appear. To hear about new versions, click
 **Watch → Custom → Releases** at the top of this repository on GitHub (needs a free GitHub account).
 For a new version, download and check the package again (Section 3) and replace the old skill in
 your app.
 
+If you use the guidelines in your project, the instruction file from `templates/` can check at the
+start of a session whether new versions exist and ask you before it updates. The
+[README](../README.md#getting-notified-about-new-versions) explains how to switch this on or off and
+how to get a notification without an AI assistant.
+
 ---
 
-## 10. Help improve the guidelines
+## 12. Help improve the guidelines
 
 When the assistant notices that a rule is missing, wrong or outdated, it offers you a draft of an
 improvement. It cannot send it itself — you decide.
@@ -213,7 +292,7 @@ weakness that is not fixed yet.
 
 ---
 
-## 11. Your data
+## 13. Your data
 
 The skill package contains only the public guideline text. Uploading it shares nothing about you.
 What you type into the chat app is handled under that provider's terms. Do not paste passwords,
@@ -221,7 +300,7 @@ keys, personal data of others or confidential material into a chat, with or with
 
 ---
 
-## 12. Words used in this guide
+## 14. Words used in this guide
 
 | Word | Meaning |
 | --- | --- |
