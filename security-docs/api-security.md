@@ -9,7 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Applies to all languages and all supported API frameworks
 > (Express, FastAPI, ASP.NET Core, Laravel, Spring Boot, Apollo, etc.).
-> Last reviewed: 2026-12-23 (Section 2 only)
+> Last reviewed: 2026-12-23 (Sections 2, 13 and 14 only)
 
 ---
 
@@ -143,6 +143,84 @@ public async Task<IActionResult> GetUser(int id)
 {
     return Ok(await _userService.GetByIdAsync(id));  // any user can fetch any record
 }
+```
+
+### 2.1 Inbound webhooks
+
+A webhook endpoint is public by design: anyone who knows the URL can send a request that looks like
+the provider's. The signature is the only proof of origin.
+
+- **ALWAYS** verify the provider's signature on every webhook request before using its content.
+  Compute it over the **raw body exactly as received** — parsing and re-serializing JSON changes the
+  bytes — and compare in constant time. Reject requests with a missing, malformed or invalid signature.
+- **ALWAYS** reject replays: check the signed timestamp against a short window (minutes, in both
+  directions) and store the IDs of processed events at least that long, so that a repeated event is
+  ignored. Process events idempotently.
+- **NEVER** treat fields in the payload (sender phone number, e-mail address, user or account ID) as
+  identity until the signature has been verified — before that, they are whatever the caller wrote.
+- Use the scheme the provider documents. Where you send webhooks yourself, follow an open
+  specification such as [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks)
+  instead of inventing one.
+- Keep the signing secret in the secrets manager, one per endpoint, and rotate it like any other
+  credential; accept the old and the new signature only during the rotation. A missing secret stops
+  the start (see above).
+- In frameworks that parse the body automatically, read the raw bytes for the webhook route
+  (e.g., `express.raw({ type: "application/json" })` instead of `express.json()`).
+
+```python
+# ✅ DO — verify a webhook signature (Standard Webhooks scheme, HMAC-SHA256) before using the body
+import base64
+import binascii
+import hashlib
+import hmac
+import os
+import time
+from collections.abc import Mapping
+
+TOLERANCE_SECONDS = 300  # reject older or future-dated requests (replay)
+
+_secret = os.environ.get("WEBHOOK_SECRET", "")
+if not _secret.startswith("whsec_"):
+    raise RuntimeError("WEBHOOK_SECRET must be set")  # stop the start, never skip the check
+try:
+    _key = base64.b64decode(_secret.removeprefix("whsec_"), validate=True)
+except binascii.Error as exc:
+    raise RuntimeError("WEBHOOK_SECRET is not valid base64") from exc
+
+
+def verify_webhook(headers: Mapping[str, str], raw_body: bytes) -> str:
+    """Return the message ID if the request is authentic; raise PermissionError otherwise.
+
+    headers must be case-insensitive (as in most frameworks); raw_body are the bytes as received.
+    """
+    msg_id = headers.get("webhook-id", "")
+    timestamp = headers.get("webhook-timestamp", "")
+    signatures = headers.get("webhook-signature", "")
+    if not msg_id or not (timestamp.isascii() and timestamp.isdigit()) or not signatures:
+        raise PermissionError("missing or malformed signature headers")
+    if abs(time.time() - int(timestamp)) > TOLERANCE_SECONDS:
+        raise PermissionError("timestamp outside tolerance")
+    signed = f"{msg_id}.{timestamp}.".encode() + raw_body
+    expected = base64.b64encode(hmac.new(_key, signed, hashlib.sha256).digest())
+    for entry in signatures.split(" "):  # several signatures during secret rotation
+        version, _, value = entry.partition(",")
+        if version == "v1" and hmac.compare_digest(value.encode(), expected):
+            return msg_id
+    raise PermissionError("invalid signature")
+
+
+# Caller: verify first, then de-duplicate, then act on the content
+msg_id = verify_webhook(request.headers, raw_body)
+if already_processed(msg_id):  # IDs kept for at least TOLERANCE_SECONDS
+    return 204
+event = json.loads(raw_body)
+
+# ❌ DON'T — sender taken from the unverified payload, signature over re-serialized JSON
+event = json.loads(raw_body)
+user = find_user(event["from"])  # anyone can post any sender
+expected = hmac.new(key, json.dumps(event).encode(), hashlib.sha256).hexdigest()
+if headers["x-signature"] == expected:  # other bytes than signed; == is not constant time
+    ...
 ```
 
 ---
@@ -632,6 +710,8 @@ async function fetchEntriesUnchecked(url, token) {
 - AI may enable GraphQL introspection unconditionally — **always** disable in production.
 - AI may suggest insecure gRPC without TLS — **always** enforce mTLS for service-to-service.
 - AI may suggest sequential integer IDs for resources — **always** use UUIDs for sensitive resources.
+- AI often writes webhook handlers that parse the payload and act on it without checking the signature —
+  **always** add the verification and a test with a forged request.
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
   the AI tool on commits with AI-generated changes (`security.md` Section 4).
 
@@ -657,6 +737,7 @@ async function fetchEntriesUnchecked(url, token) {
 | `X-Powered-By` / `Server` headers exposed | Technology fingerprinting |
 | Breaking changes in existing API versions | Client breakage, forced insecure fallback |
 | Sequential integer IDs for sensitive resources | IDOR enumeration (CWE-862) |
+| Webhook payload used before the signature is verified | Forged events and sender identities (CWE-345) |
 
 ---
 
