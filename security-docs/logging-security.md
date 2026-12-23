@@ -8,7 +8,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > audit trails, or observability code is in scope.
 > Global security rules always apply — see `security.md`.
 > Applies to all languages, all environments, and all supported platforms
-> (AWS, Azure, GCP, on-premise, Kubernetes). Last reviewed: 2026-12-21
+> (AWS, Azure, GCP, on-premise, Kubernetes). Last reviewed: 2026-12-21 (Section 7.1: 2026-12-23)
 
 ---
 
@@ -548,8 +548,13 @@ reports that.
 - Before a rule goes live, **ALWAYS** test it with the SIEM's own test tool against **real** log lines
   taken from the archive (not lines written from memory), plus at least one negative sample that must
   not match.
+- **ALWAYS** test every condition in both directions, not only the rule as a whole: a negation or
+  exclusion written in a syntax the engine does not support is often accepted without an error and
+  then never matches.
 - **ALWAYS** check in the tool's verbose output that your rule is the one that matches: a more generic
-  built-in rule may match first, and a field condition may refer to a field the decoder never sets.
+  built-in rule may match first, and a field condition may refer to a field the decoder never sets. In
+  engines that stop at the first matching child rule, place your specific alert rules before your own
+  counting or catch-all rules under the same parent.
 - For correlation rules (e.g., brute force by source address), **ALWAYS** check that the fields they
   correlate on are actually extracted.
 - **ALWAYS** review periodically which custom rules have produced no hit for weeks: a rule that never
