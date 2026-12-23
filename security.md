@@ -205,6 +205,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | **CRA** | All software products with digital elements |
 | **NIS2** | Critical infrastructure cybersecurity obligations |
 | **GDPR** | All personal data processing |
+| **BSI Grundschutz++** | German information security baseline, successor of IT-Grundschutz: certifiable from 1 January 2027; IT-Grundschutz remains certifiable until 30 November 2031. Requirements are published machine-readable in the BSI's *Stand der Technik Bibliothek* ([BSI: Grundschutz++](https://www.bsi.bund.de/dok/grundschutz-plus-plus)) |
 
 > IEC 62443-4-2 applies to **components**. Do not use it to justify a statement about a whole system:
 > system requirements and compensating countermeasures are argued with 3-3, operation and physical

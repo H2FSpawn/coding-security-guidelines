@@ -1,6 +1,6 @@
 # System Hardening & Configuration Baseline Rules
 
-Aligned with: IEC 62443-3-3 · IEC 62443-4-2 · CRA · NIS2 · BSI IT-Grundschutz
+Aligned with: IEC 62443-3-3 · IEC 62443-4-2 · CRA · NIS2 · BSI Grundschutz++
 
 ---
 
@@ -13,7 +13,7 @@ Aligned with: IEC 62443-3-3 · IEC 62443-4-2 · CRA · NIS2 · BSI IT-Grundschut
 > manifests: `yaml-security.md`.
 > This file describes **how** to use existing, maintained baselines. It does not contain or replace
 > their settings — always work from the current version published by their maintainer.
-> Last reviewed: 2026-12-21 (Section 5: 2026-12-23)
+> Last reviewed: 2026-12-21 (Sections 2 and 5: 2026-12-23)
 
 ---
 
@@ -41,14 +41,15 @@ stay with it. The list gives orientation only — check the publisher's site for
 | Baseline | Publisher | Covers | Notes |
 | --- | --- | --- | --- |
 | CIS Benchmarks | Center for Internet Security | Operating systems, browsers, databases, containers, Kubernetes, cloud accounts, network devices | Profiles Level 1 (broadly applicable) and Level 2 (stricter, may affect function); free PDFs for non-commercial use |
-| BSI recommendations | German Federal Office for Information Security (BSI) | IT-Grundschutz modules for systems and applications; detailed configuration recommendations for some platforms (e.g., SiSyPHuS for Windows) | Fits organisations working with IT-Grundschutz |
+| BSI recommendations | German Federal Office for Information Security (BSI) | Grundschutz++ requirements in the machine-readable *Stand der Technik Bibliothek* (successor of the IT-Grundschutz modules); detailed configuration recommendations for some platforms (e.g., SiSyPHuS for Windows) | Fits organisations working with Grundschutz++ or, during the transition, IT-Grundschutz; the catalogues are updated continuously — record the date of the version you use |
 | DISA STIGs | US Defense Information Systems Agency | Operating systems, applications, network devices | Very detailed; written for US government systems |
 | Vendor security baselines | Platform vendors (e.g., operating system and cloud vendors) | Their own products | Often shipped as ready-made policies for the vendor's management tools |
 
 - **ALWAYS** respect the license of the baseline. CIS Benchmarks are published under CC BY-NC-SA 4.0
   and the CIS Controls under CC BY-NC-ND 4.0 (check the current terms): refer to them by name,
   version and recommendation number — do not copy their text into your own documentation or code
-  that you distribute.
+  that you distribute. The same applies to the BSI catalogues (CC BY-SA 4.0 at the time of review):
+  cite requirement identifiers and titles with the catalogue date, never their text.
 - A baseline for the operating system does not harden the applications on it. **ALWAYS** add the
   application-level rules (web server, database, runtime) from the respective files in this
   repository.
@@ -162,4 +163,4 @@ Owner:       platform team          Review: at the next baseline version or by <
 ---
 
 *Maintained by: H2FSpawn*
-*Aligned with: IEC 62443-3-3 · IEC 62443-4-2 · CRA · NIS2 · BSI IT-Grundschutz*
+*Aligned with: IEC 62443-3-3 · IEC 62443-4-2 · CRA · NIS2 · BSI Grundschutz++*
