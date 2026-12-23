@@ -9,7 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Applies to all languages and all supported frameworks
 > (Express, FastAPI, ASP.NET Core, Laravel, Spring Boot, etc.).
-> Last reviewed: 2026-12-23 (Section 1 only)
+> Last reviewed: 2026-12-23 (Sections 1 and 2 only)
 
 ---
 
@@ -82,7 +82,18 @@ create_first_admin("admin", hash_password("admin"))  # documented in the manual 
 - **ALWAYS** use a unique, cryptographically random salt per password — modern libraries handle this automatically.
 - **ALWAYS** re-hash passwords on login if the hash parameters are outdated.
 - **NEVER** truncate passwords before hashing — hash the full input.
-- Enforce a minimum password length of **12 characters** and check against known breached password lists (e.g., HaveIBeenPwned API).
+- Enforce a minimum password length of **15 characters** where the password is the only factor and
+  **8 characters** where it is always combined with a second factor; permit at least 64 characters.
+  Check every new password against known breached password lists (NIST SP 800-63B-4, Section 3.1.1.2).
+- **NEVER** send a password or its full hash to an external breach-check service. Use a k-anonymity range
+  query — only the first characters of the hash leave, and padded responses hide which prefix matched —
+  or a self-hosted copy of the list. The SHA-1 hash there is only the list's lookup key; it is never
+  stored or used to protect the password.
+- **ALWAYS** decide what happens when the breach check is unavailable: reject the change and ask the user
+  to retry, or check against the self-hosted copy — never accept the password silently (`security.md` 3.4).
+- **NEVER** force password changes on a fixed schedule; force a change only on evidence of compromise.
+  **NEVER** impose composition rules (mixtures of character types) — length and the breach check do the
+  work (NIST SP 800-63B-4, Section 3.1.1.2).
 
 | Algorithm | Acceptable | Notes |
 | --- | --- | --- |
@@ -118,6 +129,35 @@ import hashlib
 hashed = hashlib.md5(password.encode()).hexdigest()
 hashed = hashlib.sha256(password.encode()).hexdigest()
 stored_password = password  # plaintext
+```
+
+```python
+# ✅ DO — breach check by k-anonymity: only the first 5 characters of the hash leave the server
+import hashlib
+import urllib.request
+
+
+def is_breached(password: str) -> bool:
+    """True if the password appears in the Pwned Passwords list.
+
+    SHA-1 serves only as the list's lookup key here, never to store or protect the password.
+    Raises on network errors: the caller rejects the change and asks to retry (fail closed).
+    """
+    digest = hashlib.sha1(password.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
+    prefix, suffix = digest[:5], digest[5:]
+    request = urllib.request.Request(
+        f"https://api.pwnedpasswords.com/range/{prefix}",
+        headers={"Add-Padding": "true", "User-Agent": "password-policy-check"},
+    )
+    with urllib.request.urlopen(request, timeout=5) as response:
+        for line in response.read().decode("ascii").splitlines():
+            candidate, _, count = line.partition(":")
+            if candidate == suffix and int(count) > 0:  # padding entries have count 0
+                return True
+    return False
+
+# ❌ DON'T — the full hash leaves; anyone logging the request can crack or match it
+urllib.request.urlopen(f"https://breach-check.example/api/check?sha1={digest}")
 ```
 
 ```javascript
@@ -666,6 +706,8 @@ async def update_user(user_id: UUID, body: UpdateUserRequest):
 | ❌ Never Use | Reason |
 | --- | --- |
 | Plaintext or reversible password storage | Credential exposure (CWE-256, CWE-257) |
+| Password or full hash sent to a breach-check service | Disclosure of the password to a third party |
+| Forced password changes on a fixed schedule | Weaker, predictable passwords (NIST SP 800-63B-4) |
 | Shared default account or password shipped with the product | Every installation is open with a known password (CWE-1392) |
 | MD5 / SHA-1 / plain SHA-256 for passwords | Cryptographically broken (CWE-916) |
 | Custom cryptographic auth schemes | Unvetted implementation (CWE-327) |
