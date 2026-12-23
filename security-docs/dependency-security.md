@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when dependency management,
 > package installation, supply chain security, or third-party library
 > usage is in scope.
-> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21 (Section 5.1: 2026-12-23)
 > Applies to all package ecosystems: npm, pip, NuGet, Composer, Maven,
 > Gradle, Go modules, Cargo, and RubyGems.
 
@@ -346,6 +346,59 @@ index-url = https://pypi.mycompany.example/simple/
 # ❌ DON'T — no registry config — falls back to public PyPI with no controls
 ```
 
+### 5.1 Operating system package repositories
+
+A package repository added to a system runs its packages' install scripts as root on every update.
+Its signature is the only proof that a package comes from the publisher.
+
+- **NEVER** add a repository with signature checks switched off: `[trusted=yes]` / `Trusted: yes`,
+  `--allow-unauthenticated` or `--allow-insecure-repositories` (APT), `gpgcheck=0` or
+  `pkg_gpgcheck=0` (DNF).
+- **ALWAYS** switch the checks on explicitly for DNF repositories — the upstream default of `gpgcheck`
+  / `pkg_gpgcheck` and `repo_gpgcheck` is off; only a distribution's own configuration may turn them on.
+  Set `repo_gpgcheck=1` where the repository signs its metadata.
+- **ALWAYS** bind each key to its repository: `Signed-By:` (APT, deb822 `.sources` files; the
+  one-line format is deprecated) with the keyring in `/etc/apt/keyrings/`, `gpgkey=` (DNF). **NEVER**
+  add third-party keys to the global trust (`apt-key`, deprecated) — a key trusted for all
+  repositories can sign packages for any of them.
+- **ALWAYS** verify the key's fingerprint against a second source (the publisher's website over
+  HTTPS, documentation, release announcement) before installing it.
+- **NEVER** write repository definitions or keys as root from a piped download
+  (`curl … | sudo tee /etc/yum.repos.d/…`). Download, read, then install the file.
+- Images: install repositories and keys at build time from reviewed files (`os-image-security.md`
+  Section 5).
+
+```ini
+# ✅ DO — APT, deb822: /etc/apt/sources.list.d/example.sources
+Types: deb
+URIs: https://packages.example.com/debian
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/example.gpg
+
+# ✅ DO — DNF: /etc/yum.repos.d/example.repo
+[example]
+name=Example
+baseurl=https://packages.example.com/rpm/$basearch
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://packages.example.com/rpm/RPM-GPG-KEY-example
+```
+
+```bash
+# ✅ DO — show the key's fingerprint before installing it; compare it with a second source
+curl --fail --silent --show-error --output example.gpg https://packages.example.com/key.gpg
+GNUPGHOME="$(mktemp -d)" gpg --show-keys --with-fingerprint example.gpg  # temporary home: nothing imported
+sudo install -m 0644 example.gpg /etc/apt/keyrings/example.gpg
+
+# ❌ DON'T — no signature check, or unreviewed definitions written as root
+# deb [trusted=yes] http://packages.example.com/debian stable main
+# gpgcheck=0
+apt-get install --allow-unauthenticated example-tool
+curl -fsSL https://packages.example.com/example.repo | sudo tee /etc/yum.repos.d/example.repo
+```
+
 ---
 
 ## 6. CONTAINER BASE IMAGE SECURITY
@@ -563,6 +616,8 @@ mvn license:check
 | Unscanned dependencies in CI/CD | Known CVEs shipped to production |
 | Suppressed vulnerability alerts without documentation | Untracked risk acceptance |
 | `curl \| bash` installation without verification | Arbitrary code execution from untrusted source |
+| Package repository without signature check (`trusted=yes`, `gpgcheck=0`) | Unsigned packages run as root on every update |
+| Repository key in the global trust instead of `Signed-By` | One key can sign packages for every repository |
 | Packages from unverified or unofficial registries | Supply chain compromise |
 | CDN assets without Subresource Integrity | Undetected CDN compromise |
 | GitHub Actions pinned to tags instead of commit SHA | Tag can be overwritten — supply chain attack |
