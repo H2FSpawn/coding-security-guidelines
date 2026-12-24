@@ -264,7 +264,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | `security-docs/api-security.md` | Building or consuming REST, GraphQL, or gRPC APIs |
 | `security-docs/sql-security.md` | Writing SQL queries or working with any database |
 | `security-docs/logging-security.md` | Implementing logging, monitoring, or audit trails |
-| `security-docs/network-security.md` | Configuring TLS, firewalls, proxies, file shares (SMB/NFS), or network communication |
+| `security-docs/network-security.md` | Configuring TLS, firewalls, VPNs, proxies, file shares (SMB/NFS), or network communication |
 | `security-docs/infrastructure-security.md` | Writing IaC, Docker, Kubernetes, or CI/CD configuration |
 | `security-docs/source-hosting-security.md` | Setting up or reviewing an organisation, group or repository on a source code hosting platform (GitHub, GitLab, Azure DevOps, Bitbucket, self-hosted forge): members, 2FA/SSO, branch and tag protection, CI/CD platform settings, apps, tokens and deploy keys, audit log |
 | `security-docs/dependency-security.md` | Adding, updating, or auditing dependencies or packages |
