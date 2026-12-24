@@ -23,6 +23,11 @@ Was es **nicht** leistet: Es macht Ihre Software nicht von sich aus gesetzeskonf
 Rechtsberatung, und es ersetzt nicht die Prüfung durch einen Menschen, der sich mit Sicherheit
 auskennt.
 
+Die Regeln gelten nur für Code, Konfiguration und Systementwurf. Sie schützen nicht vor versteckten
+Anweisungen in E-Mails oder Dokumenten, die Ihr Assistent für Sie liest. Hat Ihr Assistent Zugriff auf
+Ihr Postfach oder Ihre Dateien, finden Sie die Einstellungen, die Sie schützen — welchen Zugriff er
+bekommt und welche Aktionen er sich von Ihnen bestätigen lassen muss —, in der Dokumentation Ihrer App.
+
 ---
 
 ## 2. Welcher Weg passt zu Ihnen

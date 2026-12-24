@@ -18,6 +18,11 @@ works and tells you when something cannot be done securely.
 What it does **not** do: it does not make your software compliant with any law by itself, it is not
 legal advice, and it does not replace a review by a person who understands security.
 
+The rules apply only to code, configuration and system design. They do not protect you from hidden
+instructions in e-mails or documents that your assistant reads for you. If your assistant can access
+your mailbox or files, the settings that protect you — which access it gets, which actions it must ask
+you to confirm — are described in your app's documentation.
+
 ---
 
 ## 2. Which way fits you
