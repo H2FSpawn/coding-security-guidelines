@@ -12,8 +12,8 @@ All AI-generated code must comply with:
 - **EU AI Act** · **CRA** (Cyber Resilience Act) · **NIS2** · **GDPR**
 - **Privacy by Design**
 
-**Languages covered:** `Python` · `PowerShell` · `C#` · `JavaScript` · `TypeScript` · `PHP` · `HTML` ·
-`CSS` · `Astro` · `SQL` · `Solidity` · `JSON` · `YAML`
+**Languages covered:** `Python` · `PowerShell` · `C#` · `Rust` · `JavaScript` · `TypeScript` · `PHP` ·
+`HTML` · `CSS` · `Astro` · `SQL` · `Solidity` · `JSON` · `YAML`
 
 > Language-specific and topic-specific security rules are defined in separate files under `security-docs/`.
 > Load only the files relevant to the current task — see Section 7 for the full reference.
@@ -254,6 +254,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | `security-docs/css-security.md` | Any `.css` or `.scss` file is in scope |
 | `security-docs/astro-security.md` | Any `.astro` file or Astro framework project is in scope |
 | `security-docs/smart-contract-security.md` | Any `.sol` file, smart-contract test suite, or contract deployment script is in scope |
+| `security-docs/rust-security.md` | Any `.rs` file, `Cargo.toml`, or Cargo configuration (`.cargo/config.toml`, `deny.toml`) is in scope |
 
 ### Topics
 

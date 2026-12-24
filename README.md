@@ -40,6 +40,7 @@ coding-security-guidelines/
     ├── html-security.md
     ├── css-security.md
     ├── astro-security.md
+    ├── rust-security.md
     ├── secrets-security.md
     ├── auth-security.md
     ├── api-security.md

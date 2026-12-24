@@ -7,7 +7,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when dependency management,
 > package installation, supply chain security, or third-party library
 > usage is in scope.
-> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21 (Section 5.1: 2026-12-23)
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21 (Section 5.1: 2026-12-23;
+> Cargo in Sections 2, 3 and 4.2: 2026-12-24)
 > Applies to all package ecosystems: npm, pip, NuGet, Composer, Maven,
 > Gradle, Go modules, Cargo, and RubyGems.
 
@@ -82,7 +83,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 ```toml
 # ✅ DO — Cargo.toml: exact version pinning (Rust)
 [dependencies]
-serde = "=1.0.229"
+serde = "=1.0.228"
 tokio = "=1.54.1"
 reqwest = "=0.13.5"
 
@@ -123,7 +124,7 @@ sqlalchemy = ">=1.0"
 | .NET | `dotnet list package --vulnerable`, Snyk |
 | Java | OWASP Dependency-Check, Snyk |
 | Go | `govulncheck`, Snyk |
-| Rust | `cargo audit` |
+| Rust | `cargo audit`, `cargo deny check advisories` |
 | PHP | `composer audit` |
 | Containers | Trivy, Grype, Snyk Container |
 | Multi-ecosystem | Dependabot, Renovate, OWASP Dependency-Check |
@@ -269,6 +270,9 @@ build — but only if it also covers the packages your dependencies pull in.
   your direct dependencies leaves transitive ones unrestricted.
 - **ALWAYS** review the lock-file diff before committing: which packages are new, which versions
   changed, and when they were published.
+- **ALWAYS** run the vulnerability scan (Section 3) in the same pipeline: a cooldown also keeps a
+  vulnerable version for as long as its fix is younger than the cooldown — Cargo, for example, stays on
+  it without a warning (tested with Cargo 1.100.1).
 
 **Security fixes.** A fix for a vulnerability that affects the project may skip or shorten the
 cooldown — leaving a known, exploitable hole open for weeks is the greater risk. Urgency is also a
@@ -292,6 +296,7 @@ common pretext for malicious releases, so the exception has conditions:
 | pnpm | `minimumReleaseAge` setting, in minutes (30 days = `43200`); exceptions via `minimumReleaseAgeExclude` |
 | uv | `exclude-newer` in `pyproject.toml` or `--exclude-newer` — a timestamp or a relative duration such as `"30 days"` |
 | pip | `--uploaded-prior-to P<days>D` (tested with pip 26.2) — only effective with indexes that publish upload times, such as PyPI |
+| Cargo | `global-min-publish-age` under `[registry]` in `.cargo/config.toml` (tested with Cargo 1.100.1) — covers transitive dependencies; versions already in `Cargo.lock` stay until `cargo update`; one version on purpose: `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <version>` (`rust-security.md` Section 10) |
 | Poetry | No built-in cooldown — pin direct dependencies and review upload dates of every changed package in the lock-file diff |
 
 Check the current documentation of your package manager before relying on these options.
@@ -306,7 +311,8 @@ save-exact=true
 
 Prove the setting works with a negative test: `npm install <pkg>@<version newer than the cooldown>
 --dry-run` must fail with `notarget`. Older npm versions (e.g., npm 10 bundled with Node 22) ignore the
-key; `npm ci` is unaffected because it installs exactly from the lock file.
+key; `npm ci` is unaffected because it installs exactly from the lock file. For Cargo,
+`cargo update -p <crate> --precise <version newer than the cooldown>` must fail with `is too new`.
 
 ---
 
