@@ -4,9 +4,14 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 ---
 
-> This file is loaded by `security.md` when .NET or C# code is in scope.
+> This file is loaded by `security.md` when .NET or C# code is in scope — web applications, desktop
+> applications (WPF, WinForms) and command-line tools alike.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Section 1 only)
+> Last reviewed: 2026-12-23 (Section 1); 2026-12-24 (Sections 13 to 16). The examples in Sections 13.1
+> and 14 were tested with the .NET 11 runtime (target `net10.0`) on macOS, including the attack cases;
+> of the revocation check, only the rejecting cases. The Windows-only parts (DPAPI, user settings, DLL
+> search path, manifest) were compiled for `net10.0-windows` with the analyzers enabled and checked
+> against the Microsoft documentation only — not run on Windows.
 
 ---
 
@@ -344,7 +349,10 @@ dotnet list package --vulnerable --include-transitive
 
 ---
 
-## 13. NETWORK & HTTP SECURITY (ASP.NET Core)
+## 13. NETWORK & HTTP SECURITY
+
+The rules before Section 13.1 apply to ASP.NET Core applications; Section 13.1 applies to every
+application that sends HTTP requests.
 
 - **ALWAYS** enforce HTTPS with `app.UseHttpsRedirection()` and `app.UseHsts()`.
 - Set secure HTTP headers: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
@@ -380,9 +388,271 @@ app.Use(async (ctx, next) =>
 });
 ```
 
+### 13.1 Outgoing HTTP requests (HttpClient)
+
+- **ALWAYS** reuse one `HttpClient` (or use `IHttpClientFactory`) with `SocketsHttpHandler.PooledConnectionLifetime`
+  set — a new client per request can exhaust the available sockets, a static client without a lifetime
+  never sees DNS changes. Set timeouts (`HttpClient.Timeout`, `ConnectTimeout`).
+- **NEVER** send requests to URLs taken from input, configuration or documents without an allowlist of
+  scheme and host (SSRF, CWE-918). Desktop tools are affected too: a project file or document can point
+  the tool at internal services or at a cloud metadata endpoint (`169.254.169.254`).
+- A host-name allowlist alone is not enough — the name can resolve to an internal address (DNS
+  rebinding). **ALWAYS** check the address that is actually connected, in
+  `SocketsHttpHandler.ConnectCallback` (.NET 5+), and block loopback, private, link-local and
+  unique-local ranges.
+- **ALWAYS** set `AllowAutoRedirect = false` or validate every redirect target — the allowlist only
+  checked the first URL. (.NET Core and later never follow a redirect from HTTPS to HTTP.)
+- **NEVER** disable certificate validation — no `ServerCertificateCustomValidationCallback` that returns
+  `true`, no `HttpClientHandler.DangerousAcceptAnyServerCertificateValidator` (CWE-295). For a service
+  with an internal CA, trust exactly that CA: `X509ChainPolicy` with `TrustMode = CustomRootTrust` and
+  `CustomTrustStore`, set on the handler through `SslOptions.CertificateChainPolicy` (.NET 7+).
+- Give an internal CA a revocation service its clients can reach (an OCSP responder or a CRL): with the
+  default online revocation check, certificates of a CA without one are rejected (tested). The check is
+  done by the certificate engine of the operating system, so test it on every client platform with a
+  revoked test certificate (macOS, for example, does not query responders on loopback addresses, so a
+  local test responder does not work there). Use `X509RevocationMode.NoCheck` only for a CA that cannot
+  publish revocation information, and keep its certificates short-lived.
+
+```csharp
+// ✅ DO — connect only to allowed addresses, no redirects, DNS changes picked up
+private static readonly IPNetwork[] BlockedNetworks =   // System.Net.IPNetwork, .NET 8+
+[
+    IPNetwork.Parse("0.0.0.0/8"), IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("100.64.0.0/10"),
+    IPNetwork.Parse("127.0.0.0/8"), IPNetwork.Parse("169.254.0.0/16"), IPNetwork.Parse("172.16.0.0/12"),
+    IPNetwork.Parse("192.168.0.0/16"), IPNetwork.Parse("224.0.0.0/3"),
+    IPNetwork.Parse("::/127"), IPNetwork.Parse("fc00::/7"), IPNetwork.Parse("fe80::/10"), IPNetwork.Parse("ff00::/8"),
+];
+
+private static bool IsAllowedAddress(IPAddress address)
+{
+    if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+    return !BlockedNetworks.Any(network => network.Contains(address));
+}
+
+private static readonly HttpClient Client = new(new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,                          // a redirect would bypass the URL allowlist
+    PooledConnectionLifetime = TimeSpan.FromMinutes(5), // a long-lived client still picks up DNS changes
+    ConnectTimeout = TimeSpan.FromSeconds(10),
+    ConnectCallback = async (context, cancellationToken) =>
+    {
+        // check the address that is actually connected, not only the host name
+        IPAddress[] addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
+        IPAddress target = addresses.FirstOrDefault(IsAllowedAddress)
+            ?? throw new HttpRequestException("Target address is not allowed.");
+        var socket = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(new IPEndPoint(target, context.DnsEndPoint.Port), cancellationToken);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    },
+})
+{ Timeout = TimeSpan.FromSeconds(30) };
+// In addition, check scheme and host of every URL against an allowlist before sending.
+
+// ✅ DO — service with an internal CA: trust exactly that CA (.NET 7+)
+var handler = new SocketsHttpHandler();
+handler.SslOptions.CertificateChainPolicy = new X509ChainPolicy
+{
+    TrustMode = X509ChainTrustMode.CustomRootTrust,
+    CustomTrustStore = { internalCaCertificate },   // shipped with the configuration, not downloaded
+};
+
+// ❌ DON'T — accepts every certificate, including an attacker's
+var insecure = new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true };
+```
+
 ---
 
-## 14. AI-ASSISTED CODE — .NET / C# SPECIFIC
+## 14. DESKTOP APPLICATIONS & COMMAND-LINE TOOLS
+
+Desktop applications (WPF, WinForms and cross-platform UI frameworks) and command-line tools run with
+the rights of the user who starts them, on machines you do not control. Their attack surface is what
+they process (files, arguments, URLs), the processes they start, the libraries they load, where they
+keep secrets and settings, and how they update.
+
+### 14.1 Starting processes (CWE-78, CWE-88, CWE-427)
+
+- **ALWAYS** pass arguments through `ProcessStartInfo.ArgumentList`, one entry per argument.
+  **NEVER** build the `Arguments` string from input: a space adds arguments, and a quote ends the
+  quoting — `a" --delete-all "b` inside `$"--input \"{inputFile}\""` reaches the child as three arguments,
+  one of them `--delete-all` (tested).
+- **ALWAYS** start executables by full path. For a bare file name, .NET searches the application
+  directory and then the **current directory** before `PATH` — on Windows (the `CreateProcess` search
+  order) and on Linux and macOS alike (tested on macOS). A file with the same name in a download or
+  project folder runs instead of the real tool.
+- **ALWAYS** set `UseShellExecute = false` explicitly. It is the default on .NET Core and later, but on
+  .NET Framework the default is `true`: the shell then opens files by their type association.
+- **NEVER** start `cmd.exe /c`, `powershell -Command` or `.bat`/`.cmd` files with arguments from input —
+  the interpreter parses the command line again, and `ArgumentList` quoting does not protect against
+  that. Call the program directly, or pass data through a file or standard input.
+- **ALWAYS** set `WorkingDirectory`, remove secrets the child does not need from its environment, and
+  wait with a timeout; kill the process tree when it expires.
+
+```csharp
+// ✅ DO — absolute path, one entry per argument, no shell, no inherited secret, bounded runtime
+public static async Task<string> ConvertAsync(string toolPath, string inputFile, string outputDirectory)
+{
+    if (!Path.IsPathFullyQualified(toolPath) || !File.Exists(toolPath))
+        throw new InvalidOperationException("The converter must be configured with an absolute path.");
+
+    var psi = new ProcessStartInfo(toolPath)
+    {
+        UseShellExecute = false,
+        WorkingDirectory = outputDirectory,
+        RedirectStandardOutput = true,
+    };
+    psi.ArgumentList.Add("--input");
+    psi.ArgumentList.Add(inputFile);        // spaces and quotes stay inside this one argument
+    psi.Environment.Remove("API_TOKEN");    // the child does not need it
+
+    using Process process = Process.Start(psi)!;
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+    try
+    {
+        Task<string> output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+        await process.WaitForExitAsync(timeout.Token);
+        return await output;
+    }
+    catch (OperationCanceledException)
+    {
+        process.Kill(entireProcessTree: true);  // leave no hanging child behind
+        throw;
+    }
+}
+
+// ❌ DON'T — input becomes extra arguments; a bare name runs whatever "converter" is found first
+Process.Start("converter", $"--input \"{inputFile}\"");
+```
+
+### 14.2 Secrets and settings on the user's machine (CWE-312, CWE-276)
+
+- **NEVER** store passwords, tokens or keys in plain text — not in `appsettings.json`, not in the
+  registry, not in `Properties.Settings`: WinForms and WPF user settings are written unencrypted as XML
+  to `user.config` in the user profile.
+- **ALWAYS** use the protection of the operating system for secrets a tool has to keep: on Windows DPAPI
+  with `DataProtectionScope.CurrentUser` (package `System.Security.Cryptography.ProtectedData`) or the
+  Credential Manager, on macOS the Keychain, on Linux the Secret Service. Applications that already use
+  ASP.NET Core Data Protection can protect its keys with `ProtectKeysWithDpapi()`.
+- Know what DPAPI protects against: other users of the machine and copies of the file without the
+  user's logon credentials. It does **not** protect against code running as the same user — that code
+  can call `Unprotect` as well. **NEVER** use `DataProtectionScope.LocalMachine` for user secrets: every
+  process on the computer can decrypt them.
+- **ALWAYS** keep settings and data in the user profile (`Environment.SpecialFolder.LocalApplicationData`
+  or `ApplicationData`), never next to the executable — a correctly installed program directory is not
+  writable for normal users, and where it is, every user can change everyone's settings.
+- On Linux and macOS, **ALWAYS** create files that contain secrets owner-only
+  (`FileStreamOptions.UnixCreateMode`, .NET 7+). Without it the mode follows the umask, usually `0644` —
+  readable by every local user (tested). The property is not supported on Windows; guard it with
+  `OperatingSystem.IsWindows()`.
+
+```csharp
+// ✅ DO — Windows: per-user location, encrypted with DPAPI for the current user
+private static readonly string TokenFile = Path.Combine(
+    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ExampleTool", "token.bin");
+
+public static void SaveToken(string token)
+{
+    byte[] encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), null, DataProtectionScope.CurrentUser);
+    Directory.CreateDirectory(Path.GetDirectoryName(TokenFile)!);
+    File.WriteAllBytes(TokenFile, encrypted);
+}
+
+// ✅ DO — Linux / macOS: the file is owner-only from the moment it is created
+var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+if (!OperatingSystem.IsWindows())
+    options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+using var stream = new FileStream(path, options);
+
+// ❌ DON'T — plain text in the user settings file
+Properties.Settings.Default.ApiToken = token;
+Properties.Settings.Default.Save();
+```
+
+### 14.3 Native libraries and the installation directory (CWE-427, CWE-276)
+
+- **ALWAYS** set the DLL search path for P/Invoke explicitly:
+  `[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]` for system libraries,
+  `DllImportSearchPath.SafeDirectories` (application directory, System32, directories added with
+  `AddDllDirectory`) when the application ships its own native libraries — together with an
+  installation directory normal users cannot write. Without the attribute, the standard Windows search
+  order applies, which includes the current directory and `PATH` (DLL planting).
+- **NEVER** use the values analyzer CA5393 reports as unsafe: `AssemblyDirectory`,
+  `ApplicationDirectory`, `UseDllDirectoryForDependencies`, `LegacyBehavior`. CA5392 reports P/Invokes
+  without the attribute. Both rules are off by default: enable them with
+  `<AnalysisMode>All</AnalysisMode>` (Section 1) or per rule in `.editorconfig` (tested: CA5392 without
+  the attribute, CA5393 for `AssemblyDirectory`, no finding for `System32` and `SafeDirectories`).
+- **ALWAYS** install into a directory normal users cannot write (`%ProgramFiles%` for per-machine
+  installations). A program that runs elevated or is started by other users must never be loaded from
+  a user-writable directory — whoever can write there replaces its files or plants DLLs next to it.
+- **NEVER** let an installer or updater run elevated from a user-writable folder (Downloads,
+  `%TEMP%`): Windows loads DLLs from the program's own folder first, so a DLL dropped there runs with
+  administrator rights, and the file itself can be swapped between the check and the start. Verify and
+  start it from a folder only administrators can write, or ship an MSI or MSIX package.
+
+### 14.4 Updates and code signing (CWE-494, CWE-1328)
+
+- **ALWAYS** sign your executables, libraries and installers — Authenticode with a timestamp on
+  Windows, code signing and notarization on macOS — with the signing key in an HSM or a signing
+  service, not on a build machine (`security.md` Section 3.5, `os-image-security.md` Section 3).
+- An update channel is a code channel. **ALWAYS** verify an update before installing it against a key
+  built into the application, independent of TLS — TLS protects the download, not the content
+  (`os-image-security.md` Section 6). A checksum from the same server proves nothing once the server
+  is compromised.
+- **ALWAYS** sign a manifest that contains the version and the hash of the package, and reject versions
+  that are not newer than the installed one — otherwise an attacker replays an old, vulnerable release
+  with a valid signature.
+- Prefer the update mechanism of the platform (MSIX, the system package manager) to a self-written
+  updater. If you run your own update service for several products, channels or keys, build on an
+  implementation of The Update Framework (TUF) instead of designing the protocol yourself — it also
+  covers withheld updates and key rotation.
+
+```csharp
+// ✅ DO — verify a signed update manifest against the key built into the application, reject downgrades
+public static bool IsValidUpdate(byte[] manifest, byte[] signature, byte[] package, Version installed)
+{
+    using var key = ECDsa.Create();
+    key.ImportSubjectPublicKeyInfo(UpdateSigningKey, out _);           // P-256 public key, shipped with the app
+    // signature as r||s (IEEE P1363); DER signatures, e.g. from OpenSSL: add DSASignatureFormat.Rfc3279DerSequence
+    if (!key.VerifyData(manifest, signature, HashAlgorithmName.SHA256)) return false;
+
+    UpdateManifest? info = JsonSerializer.Deserialize<UpdateManifest>(manifest);
+    if (info is null || !Version.TryParse(info.Version, out Version? offered) || offered <= installed)
+        return false;                                                   // no downgrade, no replay
+    return SHA256.HashData(package).AsSpan().SequenceEqual(Convert.FromHexString(info.Sha256));
+}
+
+public record UpdateManifest(string Version, string Sha256);
+```
+
+### 14.5 Privileges (IEC 62443 FR2)
+
+- **ALWAYS** run with the rights of the user (`asInvoker`). The C# compiler embeds a manifest with
+  `asInvoker` by default; if you add your own `app.manifest`, keep that level.
+  **NEVER** request `requireAdministrator` for the whole application.
+- **ALWAYS** move the few operations that need administrator rights into a small, separate helper that
+  is started elevated only for that operation.
+- **ALWAYS** treat everything the elevated helper receives — arguments, files, pipe messages — as
+  untrusted input from the unprivileged side. Accept only operations from an allowlist; never accept a
+  path to execute or a command line.
+
+```xml
+<!-- ✅ DO — app.manifest: run with the rights of the user -->
+<requestedExecutionLevel level="asInvoker" uiAccess="false" />
+
+<!-- ❌ DON'T — the whole application runs as administrator -->
+<requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+```
+
+---
+
+## 15. AI-ASSISTED CODE — .NET / C# SPECIFIC
 
 - AI frequently suggests `BinaryFormatter` — **always** replace with `System.Text.Json`.
 - AI may suggest string-concatenated SQL queries — **always** replace with parameterized queries or EF Core.
@@ -390,32 +660,54 @@ app.Use(async (ctx, next) =>
 - AI may suggest `TypeNameHandling.All` in Newtonsoft.Json — **always** set to `TypeNameHandling.None`.
 - AI may suggest `MD5` or `SHA1` for security purposes — **always** use SHA-256 or stronger.
 - **Always** verify AI-suggested NuGet packages on nuget.org — existence alone proves nothing (slopsquatting; checklist in `ai-agent-security.md` Section 7).
+- AI may build a regular expression from user input or match external input without a timeout —
+  **always** escape the input and set a timeout or `RegexOptions.NonBacktracking` (Section 1).
+- AI often builds `ProcessStartInfo.Arguments` with string interpolation and starts tools by bare name
+  — **always** use `ArgumentList` and an absolute path (Section 14.1).
+- AI often stores tokens in `Properties.Settings` or `appsettings.json` "for convenience" — **always**
+  use DPAPI or the secret store of the operating system (Section 14.2).
+- AI suggests `ServerCertificateCustomValidationCallback = (_, _, _, _) => true` to "fix" certificate
+  errors with internal services — **always** trust the internal CA with `CustomRootTrust` instead
+  (Section 13.1).
+- AI may add `requireAdministrator` to the manifest when an operation fails with "access denied" —
+  **always** find out which operation needs the rights and move only that into an elevated helper
+  (Section 14.5).
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
   the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
 ---
 
-## 15. ABSOLUTE DON'TS — C# / .NET
+## 16. ABSOLUTE DON'TS — C# / .NET
 
-| ❌ Never Use                                           | Reason                                   |
-| ------------------------------------------------------ | ---------------------------------------- |
-| `BinaryFormatter`                                      | Insecure deserialization — RCE (CWE-502) |
-| String-concatenated SQL queries                        | SQL Injection (CWE-89)                   |
-| `@Html.Raw()` with user data                           | XSS (CWE-79)                             |
-| `TypeNameHandling.All` in Newtonsoft.Json              | Remote Code Execution                    |
-| `XmlDocument` without `XmlResolver = null`             | XXE (CWE-611)                            |
-| `DtdProcessing.Parse`                                  | XXE (CWE-611)                            |
-| MD5 / SHA-1 / DES / RC4 for security                   | Broken cryptography                      |
-| `new Random()` for security tokens                     | Not cryptographically secure             |
-| Hardcoded secrets in source code or `appsettings.json` | Credential exposure                      |
-| `app.UseDeveloperExceptionPage()` in production        | Information disclosure (CWE-209)         |
-| Path construction from raw user input                  | Path traversal (CWE-22)                  |
-| Floating NuGet versions (`*`) in production            | Supply chain risk                        |
-| Unverified AI-suggested NuGet packages                 | Slopsquatting / typosquatting            |
-| Custom password hashing implementations                | Weak credential storage                  |
-| Disabling antiforgery validation                       | CSRF (CWE-352)                           |
+| ❌ Never Use                                              | Reason                                                   |
+| --------------------------------------------------------- | -------------------------------------------------------- |
+| `BinaryFormatter`                                         | Insecure deserialization — RCE (CWE-502)                 |
+| String-concatenated SQL queries                           | SQL Injection (CWE-89)                                   |
+| `@Html.Raw()` with user data                              | XSS (CWE-79)                                             |
+| `TypeNameHandling.All` in Newtonsoft.Json                 | Remote Code Execution                                    |
+| `XmlDocument` without `XmlResolver = null`                | XXE (CWE-611)                                            |
+| `DtdProcessing.Parse`                                     | XXE (CWE-611)                                            |
+| MD5 / SHA-1 / DES / RC4 for security                      | Broken cryptography                                      |
+| `new Random()` for security tokens                        | Not cryptographically secure                             |
+| Hardcoded secrets in source code or `appsettings.json`    | Credential exposure                                      |
+| `app.UseDeveloperExceptionPage()` in production           | Information disclosure (CWE-209)                         |
+| Path construction from raw user input                     | Path traversal (CWE-22)                                  |
+| Floating NuGet versions (`*`) in production               | Supply chain risk                                        |
+| Unverified AI-suggested NuGet packages                    | Slopsquatting / typosquatting                            |
+| Custom password hashing implementations                   | Weak credential storage                                  |
+| Disabling antiforgery validation                          | CSRF (CWE-352)                                           |
+| `ProcessStartInfo.Arguments` built from input             | Argument injection (CWE-88)                              |
+| Starting tools by bare file name                          | Runs a planted file from the current directory (CWE-427) |
+| `cmd.exe /c` or `.bat` files with arguments from input    | Command injection (CWE-78)                               |
+| Secrets in `Properties.Settings` (`user.config`)          | Plain text in the user profile (CWE-312)                 |
+| `DataProtectionScope.LocalMachine` for user secrets       | Every process on the machine can decrypt them            |
+| P/Invoke without `DefaultDllImportSearchPaths`            | DLL planting (CWE-427)                                   |
+| Certificate validation callback that returns `true`       | Man-in-the-middle (CWE-295)                              |
+| HTTP requests to URLs from input without an address check | SSRF (CWE-918)                                           |
+| Updates without a signature check against a built-in key  | Malicious updates (CWE-494)                              |
+| `requireAdministrator` for the whole application          | Every flaw runs with administrator rights                |
 
 ---
 
-_Maintained by: H2FSpawn
-_Compliance: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25_
+*Maintained by: H2FSpawn*
+*Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25*
