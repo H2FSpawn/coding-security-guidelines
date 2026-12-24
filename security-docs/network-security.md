@@ -8,7 +8,9 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · OWASP Top 10 ·
 > firewall rules, network segmentation, network devices, or infrastructure code is in scope.
 > Global security rules always apply — see `security.md`.
 > Applies to all environments: AWS, Azure, GCP, on-premise, Kubernetes,
-> small office and home networks, and hybrid deployments. Last reviewed: 2026-12-21 (Section 8: 2026-12-23)
+> small office and home networks, and hybrid deployments. Last reviewed: 2026-12-21 (Section 8: 2026-12-23;
+> Section 5.1: 2026-12-24 — its nftables and iptables rules were tested with network namespaces, nftables 1.1.6
+> and iptables 1.8.11 with the nf_tables backend, including the sources that must be rejected)
 
 ---
 
@@ -420,6 +422,61 @@ spec:
 # ❌ DON'T — no NetworkPolicy = all pods can communicate with all pods
 ```
 
+### 5.1 Source-address allowlists behind NAT, VPN hubs and relays
+
+An allowlist of source addresses — a firewall rule, a service ACL, the "allowed addresses" of a
+management interface — only works if the target sees the addresses on the list. VPN hubs and relays,
+NAT gateways, load balancers and proxies often rewrite the source address (masquerade, SNAT): every
+client behind them then arrives with the address of the device in between.
+
+- **Before** building an allowlist, **ALWAYS** check which source address arrives **at the target** —
+  in its connection table (`conntrack -L`), a packet capture or the service's access log. The
+  configuration of the hub does not tell you; a single uplink rule such as `masquerade` on the
+  outgoing interface also rewrites traffic into the internal network when both leave through it.
+- **NEVER** repair an allowlist that does not match by adding the address of the hub, relay or
+  gateway. That admits every client of the hub, the hub itself and anyone who takes it over — the
+  list then checks the path, not the client.
+- **ALWAYS** route instead of translating client traffic into internal networks: exempt it from
+  source NAT on the hub (the exception comes **before** the masquerade rule), masquerade only traffic
+  to the internet, and add a return route for the client network where the target sends its
+  replies — on the target or on its gateway. Without that route the replies are lost; a target with
+  reverse path filtering drops the requests outright. On a stateful gateway, check that the
+  asymmetric path is not dropped as invalid.
+- Where the source address cannot be kept (provider or cloud NAT, shared egress), the address no
+  longer identifies a client. **ALWAYS** authenticate clients on the service itself (mutual TLS,
+  personal accounts with MFA) and treat the address filter as an additional layer only
+  (`security.md` Section 3.8).
+- Behind HTTP reverse proxies, take the client address only from the proxy you trust
+  (`api-security.md` Section 5).
+- **ALWAYS** test an allowlist with sources that must be rejected — another client of the same hub
+  and the hub itself — not only with the client that must get in.
+
+```nftables
+# ✅ DO — nftables on the VPN hub: traffic into the internal network keeps the client's address
+define vpn_clients  = 10.99.0.0/24   # placeholders — use your own networks and interface
+define internal_net = 10.10.20.0/24
+define uplink       = "eth0"         # LAN and internet leave here: the interface alone cannot tell them apart
+
+table ip nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    ip saddr $vpn_clients ip daddr $internal_net accept   # no NAT into the internal network — first
+    ip saddr $vpn_clients oifname $uplink masquerade      # NAT for everything else (internet)
+  }
+}
+# Return route on the target or its gateway:  ip route add 10.99.0.0/24 via <hub's internal address>
+# iptables: insert the exception before the MASQUERADE rule (-I, not -A):
+#   iptables -t nat -I POSTROUTING 1 -s 10.99.0.0/24 -d 10.10.20.0/24 -j RETURN
+
+# ❌ DON'T — masquerade all client traffic, then allow the hub's address on the target
+table ip nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    ip saddr $vpn_clients oifname $uplink masquerade      # internal targets see only the hub
+  }
+}
+```
+
 ---
 
 ## 6. NETWORK SEGMENTATION
@@ -566,9 +623,9 @@ stay in service long after the vendor stopped updating them.
   offers only plain HTTP, has no user name, or sends the stored password back to the browser.
 - **ALWAYS** check whether a management API sends credentials in clear text — several network
   operating systems do so on their plain API port. Use the TLS variant with a certificate on the
-  device, allow only TLS 1.2+, restrict the service to the addresses of its clients, and disable the
-  plain service once all clients have switched. Remove address allowances for hosts no longer in
-  operation.
+  device, allow only TLS 1.2+, restrict the service to the addresses of its clients (check which
+  addresses actually arrive — Section 5.1), and disable the plain service once all clients have
+  switched. Remove address allowances for hosts no longer in operation.
 - **NEVER** leave SNMPv1/v2c enabled with default communities (`public`, `private`) — a write
   community lets anyone on the network change the configuration. Disable SNMP where nothing polls it;
   otherwise use SNMPv3 with SHA-2 authentication and AES privacy, and remove factory SNMPv3 users.
@@ -697,6 +754,8 @@ trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
 - AI may omit HSTS headers — **always** add `Strict-Transport-Security` with preload.
 - AI may suggest an egress block for an IoT or OT segment without local NTP and DNS — **always**
   provide those services at the boundary first (Section 6.2).
+- AI may suggest masquerading all VPN client traffic and allowing the hub's address on the target —
+  **always** exempt internal destinations from NAT and allow the client addresses (Section 5.1).
 - Record AI assistance in version control, not in code comments: a `Co-Authored-By:` trailer naming
   the AI tool on commits with AI-generated changes, never stripped or blocked (`security.md` Section 4).
 
@@ -710,6 +769,7 @@ trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
 | `verify=False` / `rejectUnauthorized: false` | Disables certificate validation (CWE-295) |
 | Self-signed certificates in staging/production | No chain of trust — undetectable MITM |
 | Wildcard firewall rules `0.0.0.0/0` on sensitive ports | Unrestricted access to internal services |
+| Allowing a NAT or VPN hub's address in an allowlist meant for its clients | Every client of the hub, and the hub itself, gets access |
 | Database ports exposed to the public internet | Direct database compromise |
 | SSH / RDP exposed to `0.0.0.0/0` | Brute force and unauthorized access |
 | Flat network — no subnet segmentation | Unrestricted lateral movement |
