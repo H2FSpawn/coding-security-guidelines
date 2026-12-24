@@ -11,7 +11,9 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 ## 1. GENERAL RULES
 
-- **ALWAYS** use PHP 8.2+ — never use end-of-life PHP versions.
+- **ALWAYS** use a PHP version that still receives security fixes — never an end-of-life version.
+  php.net lists the end of security support for each supported version
+  ([Supported Versions](https://www.php.net/supported-versions.php)); plan the upgrade before that date.
 - **ALWAYS** validate and sanitize **all** user input — `$_GET`, `$_POST`, `$_COOKIE`, `$_SERVER`, `$_FILES`.
 - **NEVER** trust user input — treat every external value as hostile.
 - **ALWAYS** escape output context-appropriately — HTML, JS, SQL, shell, URL each require different escaping.
