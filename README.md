@@ -57,6 +57,7 @@ coding-security-guidelines/
     ├── os-image-security.md
     ├── system-hardening-security.md
     ├── home-assistant-security.md
+    ├── wordpress-security.md
     ├── privacy-gdpr.md
     └── cryptography-security.md
 ```
