@@ -248,7 +248,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | `security-docs/powershell-security.md` | Any `.ps1` or `.psm1` file is in scope |
 | `security-docs/javascript-security.md` | Any `.js` or `.mjs` file is in scope |
 | `security-docs/typescript-security.md` | Any `.ts` or `.tsx` file is in scope |
-| `security-docs/dotnet-security.md` | Any `.cs`, `.csproj`, or `.NET` code is in scope |
+| `security-docs/dotnet-security.md` | Any `.cs`, `.csproj`, `.xaml`, or `.NET` code is in scope — web, desktop or command-line |
 | `security-docs/php-security.md` | Any `.php` file is in scope |
 | `security-docs/html-security.md` | Any `.html`, `.razor`, `.cshtml`, `.jinja2`, `.ejs`, `.hbs`, `.twig`, or `.blade.php` file is in scope |
 | `security-docs/css-security.md` | Any `.css` or `.scss` file is in scope |
