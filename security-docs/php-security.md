@@ -5,7 +5,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 ---
 
 > This file is loaded by `security.md` when PHP code is in scope.
-> Global security rules always apply — see `security.md`.
+> Global security rules always apply — see `security.md`. WordPress core, plugins and themes:
+> `wordpress-security.md` as well.
 
 ---
 
@@ -717,7 +718,6 @@ echo "composer.lock" >> .gitignore   # non-reproducible builds, unknown vulnerab
 | `composer audit` not in CI/CD | Known vulnerable dependencies |
 | No `declare(strict_types=1)` | Type coercion vulnerabilities |
 | XML parsing without XXE protection | XXE (CWE-611) |
-| No `prevent_destroy` lifecycle on critical resources | Accidental data loss |
 
 ---
 
