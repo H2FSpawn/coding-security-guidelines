@@ -10,7 +10,7 @@ OWASP Top 10 for Agentic Applications · CRA · GDPR
 > suggested by an AI is added, or when the agent processes content from untrusted sources
 > (web pages, issues, pull requests, third-party repositories, downloaded files).
 > The core agent rules in `security.md` Section 2.4 always apply.
-> Last reviewed: 2026-12-21 (Section 3: 2026-12-23; Section 2: 2026-12-24)
+> Last reviewed: 2026-12-21 (Section 3: 2026-12-23; Section 2: 2026-12-24; Sections 4 and 5: 2026-12-25)
 
 ---
 
@@ -116,6 +116,15 @@ summaries. A secret read by the agent counts as **disclosed to a third party**.
 - **NEVER** run the agent with all permission checks disabled (e.g., `--dangerously-skip-permissions`)
   outside a disposable container or VM without credentials and without access to production.
 - **ALWAYS** prefer the agent's sandbox or a dev container for long autonomous runs.
+- **ALWAYS** check which rights the command-line logins on the machine carry — source code hosting, cloud,
+  package registries. The agent acts with them; `gh auth status`, for example, lists the scopes of the
+  GitHub login. Grant destructive rights such as deleting repositories only for the task and remove them
+  afterwards (`gh auth refresh --remove-scopes delete_repo`).
+- An approval rule or a hook matches a command, not an action: a rule for `gh repo delete` does not see the
+  same deletion sent with `gh api`. Only a missing right stops both.
+- Where possible, give the agent a token of its own: limited to one repository and the permissions of the
+  task, with a short lifetime. For the GitHub CLI, `GH_TOKEN` in the agent's environment takes precedence
+  over the stored login (tested). The stored login stays within reach, so keep its rights small as well.
 - **ALWAYS** re-check the syntax below against the current Claude Code documentation before relying
   on it — configuration keys change between versions (see `security.md` Section 2.2).
 
@@ -137,6 +146,7 @@ summaries. A secret read by the agent counts as **disclosed to a third party**.
       "Bash(git filter-repo:*)",
       "Bash(rm -rf:*)",
       "Bash(gh pr merge:*)",
+      "Bash(gh repo delete:*)",
       "Bash(docker compose down -v:*)"
     ]
   }
@@ -160,8 +170,23 @@ An MCP server, plugin or skill is **third-party code with access to the agent** 
 descriptions are read by the model, which makes them a prompt-injection channel ("tool poisoning").
 
 - **ONLY** install MCP servers, plugins and skills from publishers you can identify and verify.
+- **ALWAYS** identify a plugin or skill by `owner/repository`, never by its short name. Unrelated projects
+  share the same name, and a search — or an AI asked to find it — easily picks the wrong one. For a plugin
+  from a marketplace, check which repository the marketplace itself comes from
+  (`claude plugin marketplace list`); for an MCP server, check its registry package name and its source
+  repository (checklist in Section 7).
 - **ALWAYS** pin MCP server versions — no `@latest`, no unpinned `npx` / `uvx` invocations.
 - **ALWAYS** read what a server's tools do and which credentials they need before enabling it.
+- **ALWAYS** read the instructions of a skill or plugin before installing it, not only its code. If it tells
+  the agent to act without asking, to merge, or to strip comments against your own rules, do not install
+  it. Your own rule file does not reliably win: instructions are context, not a limit, and when two of them
+  contradict each other, the model may follow either one (Claude Code documentation).
+- **ALWAYS** check what a skill or plugin puts into effect by itself: `allowed-tools` (these tools run
+  without a prompt while the skill is active), `hooks` (shell commands with your rights, outside the
+  sandbox) and lines with `` !`command` `` (run when the skill loads). Your `ask` and `deny` rules
+  (Section 4) take precedence over `allowed-tools`, but they do not cover hooks.
+- A review covers only the version you read. **ALWAYS** keep automatic updates off for third-party plugins
+  and read the changes before you update.
 - **ALWAYS** scope tokens given to an MCP server to the minimum (read-only where possible,
   single repository, single project, short lifetime).
 - **NEVER** auto-enable all MCP servers defined in a cloned repository's `.mcp.json` — review and
@@ -344,6 +369,7 @@ alternative. Reverting can fail silently: `git checkout -- <file>` and `git stas
 | Run with all permission checks disabled outside a disposable sandbox | Unbounded blast radius |
 | Blanket `allow` for `Bash(*)` or all MCP tools | Excessive agency (OWASP LLM06) |
 | Unpinned or unverified MCP servers, plugins, skills | Supply-chain compromise, tool poisoning |
+| Skills or plugins that tell the agent to act without asking | The agent may follow them instead of your rules |
 | Real tokens in `.mcp.json` or committed agent settings | Credential exposure (CWE-798) |
 | Agent pushes, merges or rewrites history without confirmation | Irreversible, outward-facing action |
 | Install a dependency because the AI says it exists | Slopsquatting (CWE-1357) |
