@@ -9,7 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Applies to all languages and all supported API frameworks
 > (Express, FastAPI, ASP.NET Core, Laravel, Spring Boot, Apollo, etc.).
-> Last reviewed: 2026-12-23 (Sections 2, 5, 13 and 14 only)
+> Last reviewed: 2026-12-25 (Sections 9 and 12); 2026-12-23 (Sections 2, 5, 13 and 14)
 
 ---
 
@@ -566,39 +566,89 @@ app.use(cors({ origin: "*", credentials: true }));  // wildcard + credentials = 
 
 ## 9. GRAPHQL SECURITY
 
-- **NEVER** expose the GraphQL schema introspection endpoint in production.
-- **ALWAYS** implement query depth limiting to prevent deeply nested query attacks.
-- **ALWAYS** implement query complexity limiting to prevent resource exhaustion.
+- **NEVER** expose the GraphQL schema introspection endpoint in production — and open it only for the
+  exact development value. Apollo Server opens introspection and returns stack traces by default; only
+  `NODE_ENV=production` turns both off, a missing or misspelled value does not (`security.md` Section 3.4).
+- Closing introspection only hides the schema. Validation errors still reveal field names
+  ("Did you mean …?"), so return generic messages and rely on authorization, not on secrecy.
 - **NEVER** expose internal resolver errors to the client.
 - **ALWAYS** apply authentication and authorization at the resolver level — not just at the gateway.
+- **ALWAYS** limit every operation in all four ways. Each limit alone leaves an attack open:
+
+| Limit | Stops |
+| --- | --- |
+| Length of the query text, in tokens | Very long documents that keep the parser busy |
+| Number of fields, **including aliases** and expanded fragments | One field requested hundreds of times under different names; fragments that multiply each other (1,150 characters caused 524,287 resolver calls, tested) |
+| Cost: nesting times page size, calculated with the variables of the request | Lists inside lists, `first: 1000000` |
+| Maximum page size, enforced in the resolver | Expensive fields the cost estimate gets wrong |
+
+- **ALWAYS** count login, password reset and one-time code attempts in the resolver, per account — not per
+  HTTP request (CWE-307). Aliases put many attempts into one request, which a request-based rate limit
+  (Section 5) counts once. For the same reason, charge other operations by their calculated cost, against
+  a budget per client.
+- **ALWAYS** test the limits with attack queries: many aliases, nested lists, fragments, a huge page size
+  passed as a variable. A limit that does not count one of them fails silently — some cost packages treat
+  repeated fields as one and let 300 aliased list queries pass a limit of 1000 (tested).
+- If only your own clients use the API, accept nothing but operations registered at build time (*trusted
+  documents*, *persisted operations*). **Automatic** persisted queries are a cache, not an allowlist: the
+  server stores and runs every query it receives.
 - **ALWAYS** validate and sanitize all GraphQL input arguments.
 
 ```javascript
-// ✅ DO — Apollo Server: disable introspection, depth & complexity limits
+// ✅ DO — Apollo Server: closed by default; limits on length, number of fields and cost
 import { ApolloServer } from "@apollo/server";
-import depthLimit from "graphql-depth-limit";
-import { createComplexityLimitRule } from "graphql-validation-complexity";
+import { GraphQLError, getNullableType, isListType } from "graphql";
+import { getComplexity } from "graphql-query-complexity";
+
+const MAX_COST = 1000;
+
+const costLimit = {
+  async requestDidStart() {
+    return {
+      // Runs before the first resolver and knows the variables — a static validation rule does not
+      async didResolveOperation({ request, document, schema }) {
+        const costOf = ({ type, field, args, childComplexity }) => {
+          const own = type === schema.getMutationType() ? 200 : 1;  // at most five mutations per request
+          const fallback = isListType(getNullableType(field.type)) ? 100 : 1;  // list without a page size
+          // "first" is the paging argument of this schema. A negative value must not lower the total.
+          return own + Math.max(args.first ?? fallback, 1) * childComplexity;
+        };
+        const cost = getComplexity({
+          schema,
+          query: document,
+          variables: request.variables,
+          operationName: request.operationName,
+          estimators: [costOf],
+        });
+        if (cost > MAX_COST) throw new GraphQLError("Query too complex.");
+      },
+    };
+  },
+};
 
 const server = new ApolloServer({
   schema,
-  introspection: process.env.NODE_ENV !== "production",
-  validationRules: [
-    depthLimit(5),
-    createComplexityLimitRule(1000),
-  ],
-  formatError: (error) => {
+  introspection: process.env.NODE_ENV === "development",  // missing or misspelled: closed
+  includeStacktraceInErrorResponses: false,
+  // Needs graphql 16.15 / 17.1 or newer. Older versions ignore this name silently: use maxTokens there
+  parseOptions: { maxLexicalTokens: 1000 },
+  maxRecursiveSelections: 200,  // fields, including aliases and expanded fragments; off by default
+  plugins: [costLimit],
+  formatError: (formattedError, error) => {
     console.error(error);
-    return { message: "An internal error occurred." };  // never expose resolver errors
+    return { message: "The request could not be processed." };  // also hides "Did you mean …?"
   },
 });
 
 // ❌ DON'T
 const server = new ApolloServer({
   schema,
-  introspection: true,   // schema exposed in production
-  // no depth or complexity limits — DoS via nested queries
+  introspection: process.env.NODE_ENV !== "production",   // open when the variable is missing
+  validationRules: [depthLimit(5)],                       // depth only: 300 aliased logins in one request
 });
 ```
+
+Take the numbers from your largest real operation, not from this example.
 
 ---
 
@@ -664,6 +714,8 @@ app.use("/api/v1/legacy-endpoint", (req, res, next) => {
 - **ALWAYS** log the error internally and return a generic message externally — log type, status and
   correlation ID; log exception text only where it cannot contain secrets or personal data
   (`logging-security.md` Section 3.1).
+- **NEVER** pass on the error codes of the database or the network stack. `23505` (unique violation) tells a
+  stranger that an e-mail address is registered, `ECONNREFUSED` that a service behind the API is down.
 - **ALWAYS** use consistent error response shapes across the entire API.
 - **ALWAYS** use appropriate HTTP status codes — never return `200 OK` for errors.
 
@@ -673,7 +725,7 @@ app.use((err, req, res, next) => {
   console.error(err);  // internal log only
   res.status(err.status ?? 500).json({
     error: {
-      code: err.code ?? "INTERNAL_ERROR",
+      code: (err.expose && err.code) || "INTERNAL_ERROR",  // only codes the API defined itself
       message: err.expose ? err.message : "An internal error occurred.",
     },
   });
@@ -724,7 +776,8 @@ async function fetchEntriesUnchecked(url, token) {
 - AI may suggest `cors({ origin: "*" })` — **always** replace with an explicit allowlist.
 - AI may omit rate limiting — **always** add rate limiting to auth and sensitive endpoints.
 - AI may return raw ORM objects — **always** use response DTOs to filter sensitive fields.
-- AI may enable GraphQL introspection unconditionally — **always** disable in production.
+- AI may enable GraphQL introspection unconditionally or for "everything but production" — **always** open
+  it only for the exact development value.
 - AI may suggest insecure gRPC without TLS — **always** enforce mTLS for service-to-service.
 - AI may suggest sequential integer IDs for resources — **always** use UUIDs for sensitive resources.
 - AI often writes webhook handlers that parse the payload and act on it without checking the signature —
@@ -747,8 +800,8 @@ async function fetchEntriesUnchecked(url, token) {
 | Stack traces or DB errors in responses | Information disclosure (CWE-209) |
 | Using a response body without checking the status | Expired credentials silently read as "no data" (CWE-754) |
 | `Access-Control-Allow-Origin: *` with credentials | CORS misconfiguration |
-| GraphQL introspection enabled in production | Schema enumeration |
-| No query depth/complexity limits in GraphQL | DoS via nested queries |
+| GraphQL introspection enabled in production, or when `NODE_ENV` is missing | Schema enumeration |
+| No limits on length, number of fields and cost in GraphQL | DoS via nested queries, brute force via aliases (CWE-770, CWE-307) |
 | Insecure gRPC without mTLS | Man-in-the-middle, unauthenticated access |
 | Sensitive data in URLs or query parameters | Logged credential exposure (CWE-598) |
 | Missing `Strict-Transport-Security` header | Downgrade attacks |
