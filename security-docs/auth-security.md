@@ -9,7 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Applies to all languages and all supported frameworks
 > (Express, FastAPI, ASP.NET Core, Laravel, Spring Boot, etc.).
-> Last reviewed: 2026-12-25 (Sections 1 and 2 only)
+> Last reviewed: 2026-12-25 (Sections 1, 2 and 7 only)
 
 ---
 
@@ -120,8 +120,11 @@ def hash_password(password: str) -> str:
     return ph.hash(password)
 
 
-def verify_password(stored_hash: str, password: str) -> bool:
-    """True only for the right password."""
+def verify_password(stored_hash: str | None, password: str) -> bool:
+    """True only for the right password. Pass None if there is no account or it has no password."""
+    if stored_hash is None:
+        ph.hash(password)  # same work as a real check: the response time reveals nothing (Section 7.1)
+        return False
     try:
         return ph.verify(stored_hash, password)  # True, or an exception
     except VerifyMismatchError:
@@ -618,35 +621,14 @@ const authUrl = `https://auth.example.com/authorize?response_type=token&...`;
 
 ## 7. ACCOUNT SECURITY
 
-- **NEVER** reveal whether a username or email exists during login or password reset — CWE-204.
+- **NEVER** reveal whether a username or email exists during login, registration or password reset — neither by
+  the message or status code (CWE-204) nor by the response time (CWE-208): Section 7.1.
 - **ALWAYS** implement account lockout or exponential backoff after repeated failed login attempts.
 - **ALWAYS** send email notifications on: password change, MFA change, new device login.
 - **ALWAYS** verify email addresses before activating accounts.
 - **ALWAYS** use cryptographically random, time-limited tokens for password reset and email verification.
 - **NEVER** use security questions as an account recovery mechanism.
 - **ALWAYS** implement a secure account deletion process that revokes all active sessions and tokens.
-
-```python
-# ✅ DO — generic error message regardless of failure reason (Python)
-@app.post("/auth/login")
-async def login(body: LoginRequest):
-    user = await get_user_by_email(body.email)
-    if not user or not verify_password(user.password_hash, body.password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid credentials."  # same message for both cases
-        )
-    return create_session(user)
-
-# ❌ DON'T — reveals whether email exists
-@app.post("/auth/login")
-async def login(body: LoginRequest):
-    user = await get_user_by_email(body.email)
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found.")  # username enumeration
-    if not verify_password(user.password_hash, body.password):
-        raise HTTPException(status_code=401, detail="Wrong password.")
-```
 
 ```python
 # ✅ DO — secure password reset token (Python)
@@ -667,6 +649,101 @@ def generate_reset_token() -> tuple[str, str, datetime]:
 import uuid
 token = str(uuid.uuid4())  # not specified as a CSPRNG source — use the secrets module explicitly
 token = str(user.id) + str(int(time.time()))  # predictable
+```
+
+### 7.1 Login without revealing accounts (CWE-204, CWE-208)
+
+The same error message is not enough. Password hashes are slow on purpose, so a login that skips the hash for
+unknown names answers many times faster — and shows anyone which accounts exist (OWASP ASVS 5.0, 6.3.8).
+
+- **ALWAYS** compute exactly one password hash per failed login, with the function and parameters of the real
+  hashes — also when the account does not exist, has no password (single sign-on, passkey), is locked or not
+  yet confirmed.
+- **NEVER** paste a ready-made dummy hash into the code: it keeps its old parameters when yours change, or when
+  a runtime update raises the default. PHP 8.4 did so for bcrypt: cost 12 instead of 10, four times the work.
+- Stored hashes with older parameters take a different time until a login renews them (Section 2). **ALWAYS**
+  set a deadline after a change of parameters: then delete the remaining old hashes and let these users set a
+  new password through the reset process. Or answer failed logins only after a fixed minimum time that is
+  longer than the slowest hash under load.
+- **ALWAYS** check length and characters of the password before looking up the account. With bcrypt, some
+  libraries throw on more than 72 bytes or on a NUL byte; if only one of the two paths throws, the error
+  reveals the account (CVE-2025-22234 in Spring Security).
+- **ALWAYS** count failed attempts per entered name, whether or not the account exists: a lockout that only
+  real accounts can reach reveals them. Store a keyed hash of the name, not the name itself — people sometimes
+  type their password into that field.
+- **ALWAYS** answer registration and reset requests the same way for known and unknown addresses, and tell the
+  rest by mail. Send the mail from a background job: sending takes time and can fail, and both show whether
+  there was something to send.
+- **ALWAYS** cover every way to log in — API, administration, web server authentication — and check what your
+  framework does. Django and Spring Security compute a hash for unknown names. Laravel answers failed logins
+  after 200 ms at the earliest; raise `auth.timebox_duration` if your hash takes longer. ASP.NET Core Identity
+  does neither (example below, tested with .NET 11).
+- **ALWAYS** test it by counting the hashes. Measured times are too noisy for a pipeline; compare them by hand
+  after a change of parameters or runtime.
+
+These are not theoretical cases. Django needed security updates for older parameters (CVE-2016-2513), accounts
+without a password (CVE-2024-39329), mail errors during a reset (CVE-2024-45231) and a login path that had been
+forgotten (CVE-2025-13473).
+
+```python
+# ✅ DO — same answer and same work, whether or not the account exists (Python)
+@app.post("/auth/login")
+def login(body: LoginRequest):  # no "async": FastAPI then runs the slow hash in a worker thread
+    user = get_user_by_email(body.email)
+    password_ok = verify_password(user.password_hash if user else None, body.password)  # Section 2
+    if user is None or not password_ok:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid credentials.",  # same message for both cases
+        )
+    if needs_rehash(user.password_hash):
+        store_password_hash(user, hash_password(body.password))
+    return create_session(user)
+
+# ❌ DON'T — message, status code and the missing hash reveal whether the account exists
+@app.post("/auth/login")
+def login(body: LoginRequest):
+    user = get_user_by_email(body.email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")  # answers at once
+    if not verify_password(user.password_hash, body.password):
+        raise HTTPException(status_code=401, detail="Wrong password.")
+```
+
+```python
+# ✅ DO — test (pytest): a wrong password never logs in and always costs exactly one hash.
+# `client` is a test client; its database holds known@ with a password and sso-only@ without one.
+import pytest
+from argon2 import PasswordHasher
+
+
+@pytest.mark.parametrize("email", ["known@example.com", "nobody@example.com", "sso-only@example.com"])
+def test_failed_login(client, monkeypatch, email):
+    hashes = []
+    for name in ("hash", "verify"):
+        original = getattr(PasswordHasher, name)
+        monkeypatch.setattr(PasswordHasher, name, lambda *args, _do=original: hashes.append(1) or _do(*args))
+
+    response = client.post("/auth/login", json={"email": email, "password": "wrong"})
+
+    assert response.status_code == 401
+    assert len(hashes) == 1
+```
+
+```csharp
+// ✅ DO — ASP.NET Core Identity: add the hash where Identity answers without one
+var user = await userManager.FindByNameAsync(model.UserName);
+var result = user is null
+    ? SignInResult.Failed
+    : await signInManager.PasswordSignInAsync(user, model.Password, isPersistent: false, lockoutOnFailure: true);
+if (user?.PasswordHash is null || result.IsLockedOut || result.IsNotAllowed)
+{
+    passwordHasher.HashPassword(user ?? new AppUser(), model.Password);  // IPasswordHasher<AppUser>
+}
+// Show the same message for Failed, LockedOut and NotAllowed.
+
+// ❌ DON'T — for an unknown name this returns at once, without computing a hash
+var quick = await signInManager.PasswordSignInAsync(model.UserName, model.Password, false, true);
 ```
 
 ---
@@ -706,7 +783,8 @@ async def update_user(user_id: UUID, body: UpdateUserRequest):
 - AI frequently omits `session.regenerate()` after login — **always** regenerate session IDs post-login.
 - AI may suggest MD5 or SHA-256 for password hashing — **always** use Argon2id or bcrypt.
 - AI may suggest the OAuth Implicit Flow — **always** use Authorization Code + PKCE.
-- AI may suggest different error messages for wrong password vs. unknown user — **always** use a single generic message.
+- AI may suggest different error messages for wrong password vs. unknown user, or skip the password hash for
+  unknown users — **always** use a single generic message and the same work (Section 7.1).
 - AI may omit MFA enforcement on privileged routes — **always** add MFA checks for admin/sensitive operations.
 - AI may suggest storing tokens in `localStorage` — **always** use `HttpOnly` cookies.
 - AI may suggest client-side role checks only — **always** enforce authorization server-side.
@@ -727,6 +805,7 @@ async def update_user(user_id: UUID, body: UpdateUserRequest):
 | MD5 / SHA-1 / plain SHA-256 for passwords | Cryptographically broken (CWE-916) |
 | Custom cryptographic auth schemes | Unvetted implementation (CWE-327) |
 | Different error messages for wrong password vs. unknown user | Username enumeration (CWE-204) |
+| Login that skips the password hash for unknown users | Username enumeration by response time (CWE-208) |
 | Password check that returns a tuple, object or promise | Every password is accepted (CWE-253) |
 | Session IDs not regenerated after login | Session fixation (CWE-384) |
 | Sessions not invalidated on logout | Session persistence after logout (CWE-613) |

@@ -242,6 +242,8 @@ File.ReadAllText(path);
 
 - **ALWAYS** use **ASP.NET Core Identity** or a proven identity provider (Azure AD / Entra ID).
 - **NEVER** implement custom password hashing — use `IPasswordHasher<T>` (PBKDF2 by default).
+- ASP.NET Core Identity answers faster when an account does not exist, has no password or is locked, because it
+  then computes no hash. **ALWAYS** close this gap as shown in `auth-security.md` Section 7.1.
 - **ALWAYS** enforce HTTPS for all authentication endpoints.
 - Apply **`[Authorize]`** by default — explicitly opt out with `[AllowAnonymous]` only where required.
 - Use **Role-Based Access Control (RBAC)** or **Policy-Based Authorization** — never rely on client-side checks.
