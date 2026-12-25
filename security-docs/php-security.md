@@ -23,6 +23,10 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - Distributions rate vulnerabilities themselves: fixes for minor ones may come late or not at all, and the
   PHP version number does not show backported fixes. Look up single vulnerabilities in the distribution's
   security tracker.
+- The distribution maintains PHP itself, not your Composer packages — a fix for one of them may need a newer
+  PHP. For PHP 8.1, a widely used framework had no version left without known vulnerabilities, for PHP 8.2
+  it had one (tested). **ALWAYS** upgrade PHP when the fix for a package requires it, even if the
+  distribution still supports the old version.
 - A third-party repository with newer PHP versions is a new package source — check it as described in
   `dependency-security.md` Section 5.1 before adding it.
 - **ALWAYS** validate and sanitize **all** user input — `$_GET`, `$_POST`, `$_COOKIE`, `$_SERVER`, `$_FILES`.

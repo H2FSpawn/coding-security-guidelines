@@ -42,7 +42,9 @@ Aligned with: IEC 62443-4-1 · OWASP Top 10 · CWE Top 25 · CRA · GDPR
 - **ALWAYS** run a PHP version that still receives security fixes — by the php.net list "Supported
   Versions", or, for PHP from the distribution's own repositories, by the distribution's support period for
   that package (`php-security.md` Section 1). WordPress recommends PHP 8.3 or later; that it still runs on
-  PHP 7.4 does not make 7.4 safe — php.net ended its support in 2022.
+  PHP 7.4 does not make 7.4 safe — php.net ended its support in 2022. An old PHP also holds back other
+  fixes: automatic updates skip core, plugin and theme versions that need a newer PHP than the server has
+  (WordPress 7.2 source code).
 - **ALWAYS** back up the database and `wp-content`, encrypted and off the server, and test the
   restore. **NEVER** leave backups, database dumps or archives (`backup.zip`, `db.sql`) in the web
   root — the web server hands them out to anyone who guesses the name.
