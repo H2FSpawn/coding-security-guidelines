@@ -6,7 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when Python code is in scope.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Section 1); 2026-12-25 (vulnerability scan in Section 12)
+> Last reviewed: 2026-12-25 (Section 1, `DEBUG` in Section 13, vulnerability scan in Section 12)
 
 ---
 
@@ -436,7 +436,9 @@ bandit -r . -ll
 
 ## 13. DJANGO-SPECIFIC RULES
 
-- **ALWAYS** set `DEBUG = False` in production.
+- **ALWAYS** set `DEBUG = False` in production. If it comes from the environment, compare with the one value
+  that switches it on — `DEBUG = os.environ.get("DJANGO_DEBUG") == "1"`. Every non-empty string is true in
+  Python, `"False"` included, and a missing variable must mean off (`security.md` Section 3.4).
 - **ALWAYS** define `ALLOWED_HOSTS` explicitly — never use `['*']`.
 - Use a strong, randomly generated `SECRET_KEY` — store it in an environment variable.
 - Enable Django's security middleware settings:

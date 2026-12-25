@@ -7,8 +7,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when .NET or C# code is in scope — web applications, desktop
 > applications (WPF, WinForms) and command-line tools alike.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Section 1); 2026-12-24 (Sections 13 to 16); 2026-12-25 (Section 12, tested with
-> SDK 10.0.404 for `net8.0` and `net10.0`). The examples in Sections 13.1
+> Last reviewed: 2026-12-23 (Section 1); 2026-12-24 (Sections 13 to 16); 2026-12-25 (Section 11; Section 12,
+> tested with SDK 10.0.404 for `net8.0` and `net10.0`). The examples in Sections 13.1
 > and 14 were tested with the .NET 11 runtime (target `net10.0`) on macOS, including the attack cases;
 > of the revocation check, only the rejecting cases. The Windows-only parts (DPAPI, user settings, DLL
 > search path, manifest) were compiled for `net10.0-windows` with the analyzers enabled and checked
@@ -303,14 +303,18 @@ using var md5 = MD5.Create(); // broken algorithm
 ## 11. ERROR HANDLING & LOGGING
 
 - **NEVER** expose stack traces, internal paths, connection strings, or exception details to the client.
-- Use **`app.UseExceptionHandler()`** in production — **never** `app.UseDeveloperExceptionPage()`.
+- Use **`app.UseExceptionHandler()`** everywhere except in Development — **never**
+  `app.UseDeveloperExceptionPage()`.
+- **ALWAYS** test for Development, not for Production: with `IsProduction()`, an environment named `Staging`
+  or a typo runs without the error page and without HSTS (tested). ASP.NET Core treats a missing name as
+  Production.
 - **NEVER** log passwords, tokens, PII, or secrets.
 - Use structured logging with **Serilog** or **Microsoft.Extensions.Logging**.
 - Log all security-relevant events: authentication failures, authorization denials, unexpected input.
 
 ```csharp
-// ✅ DO — production error handling
-if (app.Environment.IsProduction())
+// ✅ DO — error page and HSTS in every environment except Development
+if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
     app.UseHsts();
