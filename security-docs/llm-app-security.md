@@ -422,16 +422,24 @@ Production systems keep the counter in a shared store (e.g., Redis) so all insta
 - **ALWAYS** mark AI-generated or AI-manipulated content where the AI Act requires it — including
   machine-readable marking for generative systems and disclosure of deepfakes.
 - **NEVER** build prohibited practices (Art. 5) — e.g., manipulative techniques that exploit
-  vulnerabilities, social scoring, emotion recognition at work or in education.
+  vulnerabilities, social scoring, emotion recognition at work or in education. Since 2 December 2026 this
+  includes systems that generate or alter child sexual abuse material, or realistic intimate or sexually
+  explicit material of an identifiable person without that person's explicit consent.
+- **ALWAYS** build safeguards into features that generate or edit images, video or audio of people. For
+  providers the ban also covers a general feature when such results are reasonably foreseeable and
+  reproducible and no adequate technical measures prevent them (Art. 5(1a)): refuse such requests, check
+  results before showing them, offer a way to report abuse, and correct what was reported. Test the refusal
+  with requests only — never by producing such material.
 - **STOP and assess** before using AI in high-risk areas (Annex III) — e.g., hiring and worker
   management, credit scoring, education and exams, access to essential services.
-- **ALWAYS** ensure that people who build and operate AI features have sufficient AI literacy (Art. 4).
+- **ALWAYS** take measures that support the AI literacy of the people who build and operate AI features
+  (Art. 4), suited to their role and knowledge. The law no longer asks for a "sufficient level".
 - Timeline: prohibitions and AI literacy since February 2025, obligations for general-purpose AI
-  models since August 2025, transparency obligations (Art. 50) since 2 August 2026. The Digital
-  Omnibus on AI (adopted 2026) postponed the high-risk obligations to **2 December 2027** for
-  stand-alone systems (Annex III) and **2 August 2028** for AI embedded in regulated products
-  (Annex I), and gave generative systems already on the market until 2 December 2026 for
-  machine-readable marking (Art. 50(2)). **Check the consolidated text** in the Official Journal
+  models since August 2025, transparency obligations (Art. 50) since 2 August 2026. Machine-readable
+  marking (Art. 50(2)) applies since 2 December 2026 also to generative systems that were on the market
+  before August 2026. The Digital Omnibus on AI (Regulation (EU) 2026/1744) postponed the high-risk
+  obligations to **2 December 2027** for stand-alone systems (Annex III) and **2 August 2028** for AI
+  embedded in regulated products (Annex I). **Check the consolidated text** in the Official Journal
   before relying on a date.
 
 ---
@@ -473,6 +481,7 @@ Production systems keep the counter in a shared store (e.g., Redis) so all insta
 | Truncating or chunking before redacting | Secrets split at the boundary leave unredacted |
 | Sending user files to a remote model by default, without a preview | Disclosure the user did not choose |
 | Undisclosed AI interaction or unmarked synthetic content | EU AI Act transparency obligations |
+| Image, video or audio generation of people without safeguards | Prohibited practice when intimate or abuse material is foreseeable (EU AI Act Art. 5) |
 
 ---
 
