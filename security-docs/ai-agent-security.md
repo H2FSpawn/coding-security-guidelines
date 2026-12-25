@@ -160,6 +160,11 @@ An MCP server, plugin or skill is **third-party code with access to the agent** 
 descriptions are read by the model, which makes them a prompt-injection channel ("tool poisoning").
 
 - **ONLY** install MCP servers, plugins and skills from publishers you can identify and verify.
+- **ALWAYS** identify a plugin or skill by `owner/repository`, never by its short name. Unrelated projects
+  share the same name, and a search — or an AI asked to find it — easily picks the wrong one. For a plugin
+  from a marketplace, check which repository the marketplace itself comes from
+  (`claude plugin marketplace list`); for an MCP server, check its registry package name and its source
+  repository (checklist in Section 7).
 - **ALWAYS** pin MCP server versions — no `@latest`, no unpinned `npx` / `uvx` invocations.
 - **ALWAYS** read what a server's tools do and which credentials they need before enabling it.
 - **ALWAYS** read the instructions of a skill or plugin before installing it, not only its code. If it tells
