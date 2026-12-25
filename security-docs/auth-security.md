@@ -83,8 +83,12 @@ create_first_admin("admin", hash_password("admin"))  # documented in the manual 
 - **ALWAYS** make a password check return a plain true or false, and test the login with a **wrong** password.
   A tuple, a result object or a promise without `await` counts as true in a condition: the login then accepts
   every password (CWE-253).
-- **ALWAYS** re-hash passwords on login if the hash parameters are outdated.
-- **NEVER** truncate passwords before hashing — hash the full input.
+- **ALWAYS** re-hash passwords on login if the hash parameters are outdated. Pass your parameters to the check and
+  to the new hash: without them, PHP's `password_needs_rehash()` and `needsRehash()` of the npm package `argon2`
+  compare with their defaults, and a stronger hash is replaced with a default one (tested).
+- **NEVER** truncate passwords before hashing — hash the full input. bcrypt reads only 72 bytes: PHP and the npm
+  package `bcrypt` silently ignore the rest and accept a different ending, the Python package throws (tested).
+  Reject longer passwords with bcrypt, or use Argon2id.
 - Enforce a minimum password length of **15 characters** where the password is the only factor and
   **8 characters** where it is always combined with a second factor; permit at least 64 characters.
   Check every new password against known breached password lists (NIST SP 800-63B-4, Section 3.1.1.2).
@@ -101,9 +105,9 @@ create_first_admin("admin", hash_password("admin"))  # documented in the manual 
 | Algorithm | Acceptable | Notes |
 | --- | --- | --- |
 | Argon2id | ✅ Preferred | OWASP recommended — memory-hard |
-| bcrypt | ✅ Acceptable | Minimum cost factor 12 |
+| bcrypt | ✅ Acceptable | Minimum cost factor 12, at most 72 bytes |
 | scrypt | ✅ Acceptable | Memory-hard — configure carefully |
-| PBKDF2-SHA256 | ⚠️ Acceptable (FIPS) | FIPS environments only — high iterations |
+| PBKDF2-HMAC | ⚠️ Acceptable (FIPS) | FIPS environments only — at least 600 000 iterations with SHA-256, 220 000 with SHA-512 (OWASP) |
 | SHA-256 / SHA-512 | ❌ Never | Not designed for passwords |
 | MD5 / SHA-1 | ❌ Never | Cryptographically broken |
 | Plaintext / Base64 | ❌ Never | No protection whatsoever |
@@ -200,10 +204,12 @@ const stored = password;  // plaintext
 ```
 
 ```csharp
-// ✅ DO — ASP.NET Core Identity PasswordHasher (PBKDF2-HMAC-SHA512, 100 000 iterations since .NET 7)
+// ✅ DO — ASP.NET Core Identity PasswordHasher (PBKDF2-HMAC-SHA512): 220 000 iterations instead of the
+// default 100 000. With dependency injection: services.Configure<PasswordHasherOptions>(o => …);
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 
-var hasher = new PasswordHasher<AppUser>();
+var hasher = new PasswordHasher<AppUser>(Options.Create(new PasswordHasherOptions { IterationCount = 220_000 }));
 var hashed = hasher.HashPassword(user, password);
 var result = hasher.VerifyHashedPassword(user, hashed, providedPassword);
 var isValid = result != PasswordVerificationResult.Failed;  // on SuccessRehashNeeded store a new hash
@@ -220,16 +226,13 @@ var weak = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(passwor
 
 ```php
 // ✅ DO — PHP built-in password hashing (Argon2id)
-$hashed = password_hash($password, PASSWORD_ARGON2ID, [
-    'memory_cost' => 65536,
-    'time_cost'   => 2,
-    'threads'     => 2,
-]);
+const HASH_OPTIONS = ['memory_cost' => 65536, 'time_cost' => 4, 'threads' => 1];
+$hashed = password_hash($password, PASSWORD_ARGON2ID, HASH_OPTIONS);
 $isValid = password_verify($providedPassword, $hashed);
 
-// ✅ DO — check for rehash needed
-if (password_needs_rehash($hashed, PASSWORD_ARGON2ID)) {
-    $hashed = password_hash($password, PASSWORD_ARGON2ID);
+// ✅ DO — after a successful login: renew an outdated hash, with the same options in both calls
+if ($isValid && password_needs_rehash($hashed, PASSWORD_ARGON2ID, HASH_OPTIONS)) {
+    $hashed = password_hash($providedPassword, PASSWORD_ARGON2ID, HASH_OPTIONS);
 }
 
 // ❌ DON'T
