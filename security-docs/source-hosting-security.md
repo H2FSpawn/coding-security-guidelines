@@ -13,7 +13,7 @@ Aligned with: IEC 62443-4-1 · CRA · NIS2 · OpenSSF
 > Sections 3 and 10; AI agents with repository access: `ai-agent-security.md` Section 6.
 > This file names the controls and where to find them. It does not replace the platform's own
 > documentation — setting names and plan limits change; check the vendor's current documentation.
-> Last reviewed: 2026-12-23
+> Last reviewed: 2026-12-23 (Section 8: 2026-12-25)
 
 ---
 
@@ -107,6 +107,8 @@ not in the repository, and are easy to overlook:
   organisation; grant the fewest repositories and scopes they need, and remove unused ones.
 - **ALWAYS** prefer short-lived, fine-grained tokens with an expiry date over classic tokens and
   passwords for automation. Use the platform's app or service identity, not a personal token.
+- **ALWAYS** set a maximum lifetime for tokens in the platform's settings where it offers one (Section 8) —
+  otherwise members can create tokens that never expire, for example classic personal access tokens on GitHub.
 - **ALWAYS** use deploy keys and access tokens per repository and read-only unless the job must push.
   **NEVER** reuse one key across repositories.
 - **ALWAYS** protect webhooks with a secret and verify the signature on the receiving side; deliver
@@ -137,22 +139,23 @@ the vendor's documentation at the time of review; look it up there.
 
 | Control | GitHub | GitLab | Azure DevOps | Bitbucket Cloud |
 | --- | --- | --- | --- | --- |
-| Require 2FA | Organization → Authentication security → *Require two-factor authentication for everyone* | Group → General → Permissions → *All users in this group must set up two-factor authentication* | Microsoft Entra ID (MFA, Conditional Access) | — (per user: *Two-step verification*) |
-| SSO | *Require SAML SSO authentication* (Enterprise Cloud) | Group → *SAML SSO*, *Enforce SSO-only authentication* (GitLab.com, Premium) | Microsoft Entra ID | — |
+| Require 2FA | Organization → Authentication security → *Require two-factor authentication for everyone* | Group → General → Permissions → *All users in this group must set up two-factor authentication* | Microsoft Entra ID (MFA, Conditional Access) | Workspace settings → *Access controls* → *Require two-step verification* (Premium) |
+| SSO | *Require SAML SSO authentication* (Enterprise Cloud) | Group → *SAML SSO*, *Enforce SSO-only authentication* (GitLab.com, Premium) | Microsoft Entra ID | *SAML single sign-on* (Atlassian Guard Standard) |
 | Base permission | Member privileges → *Base permissions* | Membership roles per group and project | Project-level security groups | Workspace and repository permissions |
-| Visibility and deletion | Member privileges → *Allow members to change repository visibilities*, *Allow members to delete or transfer repositories* | Admin → *Restricted visibility levels*, *Deletion protection* (self-managed) | Organization policies → *Allow public projects*, *External guest access* | — |
-| Protect branches | Rulesets → *Block force pushes*, *Restrict deletions*, *Require a pull request before merging*, *Require status checks to pass*, *Require signed commits* | Repository → *Branch rules* (*Allowed to force push*); push rules → *Reject unsigned commits* (Premium) | Branch policies → *Require a minimum number of reviewers*, *Build validation*; repository permission *Force push*, *Bypass policies when pushing* | Repository → Workflow → *Branch restrictions*; merge checks (Premium) |
-| Author cannot approve | Default (authors cannot approve their own pull request) | *Prevent approval by merge request creator* (Premium) | Turn off *Allow requestors to approve their own changes* | — |
-| Code owners | `CODEOWNERS`, *Require review from Code Owners* | `CODEOWNERS`, *Require approval from code owners* (Premium) | *Automatically included reviewers* | — (*Default reviewers* only suggest) |
+| Visibility and deletion | Member privileges → *Allow members to change repository visibilities*, *Allow members to delete or transfer repositories* | Admin → *Restricted visibility levels*, *Deletion protection* (self-managed) | Organization policies → *Allow public projects*, *External guest access* | *Access controls* → *Do not allow public content inside this workspace* (Premium); *Forking* per repository |
+| Protect branches | Rulesets → *Block force pushes*, *Restrict deletions*, *Require a pull request before merging*, *Require status checks to pass*, *Require signed commits* | Repository → *Branch rules* (*Allowed to force push*); push rules → *Reject unsigned commits* (Premium) | Branch policies → *Require a minimum number of reviewers*, *Build validation*; repository permission *Force push*, *Bypass policies when pushing* | Repository → Workflow → *Branch restrictions*; merge checks (enforced: Premium); Repository details → *Require all commits to have a verified signature* (Premium) |
+| Author cannot approve | Default (authors cannot approve their own pull request) | *Prevent approval by merge request creator* (Premium) | Turn off *Allow requestors to approve their own changes* | Authors can approve, but this does not count towards the merge check *Minimum number of approvals* |
+| Code owners | `CODEOWNERS`, *Require review from Code Owners* | `CODEOWNERS`, *Require approval from code owners* (Premium) | *Automatically included reviewers* | `.bitbucket/CODEOWNERS` only suggests reviewers; merge check *Minimum number of approvals from default reviewers* |
 | Protect tags | Tag rulesets | *Protected tags* | Repository permissions on tags | — |
-| Allowed actions | Actions → *Allow OWNER, and select non-OWNER, actions and reusable workflows*, *Require actions to be pinned to a full-length commit SHA* | — | — | — |
+| Allowed actions | Actions → *Allow OWNER, and select non-OWNER, actions and reusable workflows*, *Require actions to be pinned to a full-length commit SHA* | — (pin CI/CD components to a commit SHA) | Organization settings → Pipelines → Settings → *Task restrictions* (disable Marketplace tasks) | — |
 | Pipeline token | Actions → *Workflow permissions* (read) | *CI/CD job token allowlist* | *Limit job authorization scope to current project*, *Protect access to repositories in YAML pipelines* | — |
-| Forks | *Approval for running fork pull request workflows from contributors* | Run fork pipelines in the parent project only after review (warning shown) | *Make secrets available to builds of forks* off, *Require a team member's comment before building a pull request* | — |
+| Forks | *Approval for running fork pull request workflows from contributors* | Run fork pipelines in the parent project only after review (warning shown) | *Make secrets available to builds of forks* off, *Require a team member's comment before building a pull request* | Pull requests from forks do not start the pipeline |
 | Protected secrets and runners | Environment secrets, *Required reviewers*, *Prevent self-review* | *Protect variable*, *Masked and hidden*, runner *Protected* | Environments → *Approvals and checks* (*Approval*, *Branch control*) | *Secured* variables; deployment permissions (Premium) |
-| Third-party apps | *OAuth app access restrictions* (on by default for new organizations) | — | Organization policies → *Third-party application access through OAuth* | — |
+| Third-party apps | *OAuth app access restrictions* (on by default for new organizations) | Admin → *User OAuth applications* (self-managed) | Organization policies → *Third-party application access through OAuth* | Workspace settings → *Installed apps*; keep *Enable development mode* off (it allows apps from any URL) |
+| Token lifetime | Personal access tokens → *Set maximum lifetimes for personal access tokens* (set it for classic tokens, too) | Admin → *Maximum allowable lifetime for access tokens (days)* (self-managed, Ultimate) | Organization settings → Microsoft Entra → *Enforce maximum personal access token lifespan* | Workspace settings → Access tokens → *Access token expiry date range* |
 | Secret push protection | *Push protection* | *Secret push protection* (Ultimate) | GitHub Advanced Security for Azure DevOps | — |
 | Vulnerability reports | *Private vulnerability reporting*, `SECURITY.md` | `SECURITY.md` | — | — |
-| Audit log | Organization audit log | *Audit events* (group and project: Premium) | *Auditing*, audit streams | — |
+| Audit log | Organization audit log | *Audit events* (group and project: Premium) | *Auditing*, audit streams | Audit log of the Atlassian organization (Atlassian Guard Standard) |
 
 Vendor guidance to start from:
 
@@ -160,7 +163,8 @@ Vendor guidance to start from:
 - GitLab: [Hardening recommendations](https://docs.gitlab.com/security/hardening/) (self-managed)
 - Azure DevOps: [Make your Azure DevOps secure](https://learn.microsoft.com/en-us/azure/devops/organizations/security/security-overview)
 - Bitbucket Cloud: [Branch restrictions](https://support.atlassian.com/bitbucket-cloud/docs/use-branch-permissions/)
-  and [merge checks](https://support.atlassian.com/bitbucket-cloud/docs/suggest-or-require-checks-before-a-merge/)
+  and [merge checks](https://support.atlassian.com/bitbucket-cloud/docs/suggest-or-require-checks-before-a-merge/),
+  [access controls of a workspace](https://support.atlassian.com/bitbucket-cloud/docs/control-access-to-private-content-in-a-workspace/)
 
 ---
 
