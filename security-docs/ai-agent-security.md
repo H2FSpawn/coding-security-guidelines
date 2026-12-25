@@ -127,6 +127,10 @@ summaries. A secret read by the agent counts as **disclosed to a third party**.
   over the stored login (tested). The stored login stays within reach, so keep its rights small as well.
 - **ALWAYS** re-check the syntax below against the current Claude Code documentation before relying
   on it — configuration keys change between versions (see `security.md` Section 2.2).
+- **ALWAYS** test every `deny` rule before relying on it, with a dummy file or a harmless command. Claude Code
+  starts even if it had to skip a malformed rule, or the whole file because of invalid JSON; the start and
+  `claude doctor` report both. A misspelled tool name appears only as a warning at the start, a misspelled
+  key (`denied`) is not reported at all (tested with 2.1.358).
 
 ```jsonc
 // ✅ DO — .claude/settings.json (committed): block secrets, ask before irreversible actions
@@ -154,10 +158,11 @@ summaries. A secret read by the agent counts as **disclosed to a third party**.
 ```
 
 ```jsonc
-// ❌ DON'T — blanket approval of the shell and every MCP tool
+// ❌ DON'T — blanket approval of the shell and of every tool of an MCP server
+// ("mcp__*" for all servers works only in deny and ask; in allow, Claude Code skips it)
 {
   "permissions": {
-    "allow": ["Bash(*)", "mcp__*"]
+    "allow": ["Bash(*)", "mcp__example__*"]
   }
 }
 ```
@@ -367,7 +372,7 @@ alternative. Reverting can fail silently: `git checkout -- <file>` and `git stas
 | Let the agent read `.env`, keys or credential files | Secret disclosure to a third party (CWE-200) |
 | Paste secrets, customer data or personal data into prompts | GDPR violation, secret disclosure |
 | Run with all permission checks disabled outside a disposable sandbox | Unbounded blast radius |
-| Blanket `allow` for `Bash(*)` or all MCP tools | Excessive agency (OWASP LLM03:2026) |
+| Blanket `allow` for `Bash(*)` or all tools of an MCP server | Excessive agency (OWASP LLM03:2026) |
 | Unpinned or unverified MCP servers, plugins, skills | Supply-chain compromise, tool poisoning |
 | Skills or plugins that tell the agent to act without asking | The agent may follow them instead of your rules |
 | Real tokens in `.mcp.json` or committed agent settings | Credential exposure (CWE-798) |
