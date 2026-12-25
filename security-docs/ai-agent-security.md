@@ -10,7 +10,7 @@ OWASP Top 10 for Agentic Applications · CRA · GDPR
 > suggested by an AI is added, or when the agent processes content from untrusted sources
 > (web pages, issues, pull requests, third-party repositories, downloaded files).
 > The core agent rules in `security.md` Section 2.4 always apply.
-> Last reviewed: 2026-12-21 (Section 3: 2026-12-23; Section 2: 2026-12-24)
+> Last reviewed: 2026-12-21 (Section 3: 2026-12-23; Section 2: 2026-12-24; Section 5: 2026-12-25)
 
 ---
 
@@ -162,6 +162,16 @@ descriptions are read by the model, which makes them a prompt-injection channel 
 - **ONLY** install MCP servers, plugins and skills from publishers you can identify and verify.
 - **ALWAYS** pin MCP server versions — no `@latest`, no unpinned `npx` / `uvx` invocations.
 - **ALWAYS** read what a server's tools do and which credentials they need before enabling it.
+- **ALWAYS** read the instructions of a skill or plugin before installing it, not only its code. If it tells
+  the agent to act without asking, to merge, or to strip comments against your own rules, do not install
+  it. Your own rule file does not reliably win: instructions are context, not a limit, and when two of them
+  contradict each other, the model may follow either one (Claude Code documentation).
+- **ALWAYS** check what a skill or plugin puts into effect by itself: `allowed-tools` (these tools run
+  without a prompt while the skill is active), `hooks` (shell commands with your rights, outside the
+  sandbox) and lines with `` !`command` `` (run when the skill loads). Your `ask` and `deny` rules
+  (Section 4) take precedence over `allowed-tools`, but they do not cover hooks.
+- A review covers only the version you read. **ALWAYS** keep automatic updates off for third-party plugins
+  and read the changes before you update.
 - **ALWAYS** scope tokens given to an MCP server to the minimum (read-only where possible,
   single repository, single project, short lifetime).
 - **NEVER** auto-enable all MCP servers defined in a cloned repository's `.mcp.json` — review and
@@ -344,6 +354,7 @@ alternative. Reverting can fail silently: `git checkout -- <file>` and `git stas
 | Run with all permission checks disabled outside a disposable sandbox | Unbounded blast radius |
 | Blanket `allow` for `Bash(*)` or all MCP tools | Excessive agency (OWASP LLM06) |
 | Unpinned or unverified MCP servers, plugins, skills | Supply-chain compromise, tool poisoning |
+| Skills or plugins that tell the agent to act without asking | The agent may follow them instead of your rules |
 | Real tokens in `.mcp.json` or committed agent settings | Credential exposure (CWE-798) |
 | Agent pushes, merges or rewrites history without confirmation | Irreversible, outward-facing action |
 | Install a dependency because the AI says it exists | Slopsquatting (CWE-1357) |
