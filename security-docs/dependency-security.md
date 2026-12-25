@@ -8,7 +8,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > package installation, supply chain security, or third-party library
 > usage is in scope.
 > Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21 (Section 5.1: 2026-12-23;
-> Cargo in Sections 2, 3 and 4.2: 2026-12-24)
+> Cargo in Sections 2 and 4.2: 2026-12-24; Sections 3 and 8: 2026-12-25)
 > Applies to all package ecosystems: npm, pip, NuGet, Composer, Maven,
 > Gradle, Go modules, Cargo, and RubyGems.
 
@@ -116,12 +116,14 @@ sqlalchemy = ">=1.0"
 - **NEVER** suppress vulnerability findings without a documented risk acceptance and a remediation deadline.
 - **ALWAYS** subscribe to security advisories for all critical dependencies.
 - Re-scan on every dependency update, not only on scheduled runs.
+- **ALWAYS** pin the scanners themselves like any other dependency (Section 3.1).
+- **ALWAYS** prove that each scanner step can fail (Section 3.2).
 
 | Ecosystem | Recommended Scanner |
 | --- | --- |
 | Node.js | `npm audit`, Snyk, Socket.dev |
 | Python | `pip-audit`, Safety, Snyk |
-| .NET | `dotnet list package --vulnerable`, Snyk |
+| .NET | NuGet audit during `dotnet restore` (`dotnet-security.md` Section 12), Snyk |
 | Java | OWASP Dependency-Check, Snyk |
 | Go | `govulncheck`, Snyk |
 | Rust | `cargo audit`, `cargo deny check advisories` |
@@ -130,25 +132,33 @@ sqlalchemy = ">=1.0"
 | Multi-ecosystem | Dependabot, Renovate, OWASP Dependency-Check |
 
 ```yaml
-# ✅ DO — GitHub Actions: vulnerability scanning in CI/CD
+# ✅ DO — GitHub Actions: vulnerability scanning in CI/CD with pinned scanners
 name: Dependency Security Scan
 
 on: [push, pull_request]
 
+permissions: {}
+
 jobs:
   audit:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Node.js — npm audit
         run: npm audit --audit-level=high
         working-directory: ./frontend
 
+      # requirements-audit.in contains pip-audit==2.10.1; the lock file is written by
+      # pip-compile --generate-hashes --allow-unsafe requirements-audit.in
       - name: Python — pip-audit
         run: |
-          pip install pip-audit
-          pip-audit -r requirements.txt --severity high
+          pip install --require-hashes -r requirements-audit.txt
+          pip-audit -r requirements.txt
         working-directory: ./backend
 
       - name: Container — Trivy image scan
@@ -159,12 +169,16 @@ jobs:
           exit-code: 1
           severity: HIGH,CRITICAL
 
+      # tools/go.mod is a module of its own (Go 1.24+), filled once with
+      # go get -tool -modfile=tools/go.mod golang.org/x/vuln/cmd/govulncheck@v1.10.0
       - name: Go — govulncheck
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          govulncheck ./...
+        run: go tool -modfile=tools/go.mod govulncheck ./...
         working-directory: ./service
 ```
+
+`pip-audit` and `govulncheck` have no severity filter: `pip-audit` fails on every known vulnerability,
+`govulncheck` on those your code actually calls (tested). Accept a single finding by its ID
+(`pip-audit --ignore-vuln <ID>`) and document the reason.
 
 ```bash
 # ✅ DO — local vulnerability scanning before committing
@@ -173,7 +187,62 @@ pip-audit -r requirements.txt
 cargo audit
 composer audit
 govulncheck ./...
-trivy fs . --severity HIGH,CRITICAL
+trivy fs . --severity HIGH,CRITICAL --exit-code 1
+```
+
+### 3.1 Pinning the scanners
+
+- **ALWAYS** pin the scanners themselves like any other dependency — an unpinned scanner runs whatever
+  version was published last, in every pipeline that installs it, next to the source code and the job's
+  credentials. In March 2026 attackers published a malicious release of a widely used scanner and moved the
+  tags of its action to code that stole secrets from the runners (GHSA-69fq-xp46-6x23).
+- **ALWAYS** pin what the scanner brings along, too: `pip install pip-audit==2.10.1` fixes 1 of 27
+  installed packages (tested). Use a lock file with hashes — with `pip install --require-hashes`, a
+  changed or missing hash stops the installation (tested).
+- **ALWAYS** read in the `action.yml` which scanner version an action installs. Pinning the action to a
+  commit does not pin a tool that the action fetches itself: `golang/govulncheck-action` v1.1.0, for
+  example, runs `go install …/govulncheck@latest`. Set the version input, or install the scanner from your
+  own lock file.
+- Keep the version in a file that your update bot reads (requirements file, `package.json`, `go.mod`,
+  POM) — in workflow files Dependabot updates only `uses:` lines, not versions inside `run:`. Check once
+  that the bot really proposes an update.
+- Keep the scanner's dependencies apart from those of the application. As a `tool` entry in the service's
+  own `go.mod`, govulncheck also raised `golang.org/x/sys`, a runtime dependency of the service, from v0.30.0
+  to v0.50.0 (tested); a separate module file, as in the example, leaves the service untouched.
+- The cooldown (Section 4.2) applies to scanners as well.
+
+### 3.2 Scanner steps that cannot fail
+
+- **ALWAYS** prove for every scanner step that it can fail: run it once against a known finding — a
+  vulnerable old version, an insecure resource, a disallowed license — and again after changing its options
+  or its version (`security.md` Section 3.9). A step can pass without having checked anything (all tested):
+
+| Reason | Example | Instead |
+| --- | --- | --- |
+| Findings do not change the exit code | `trivy fs .`, `semgrep --config …`, `dotnet list package --vulnerable` | `trivy … --exit-code 1`, `semgrep scan --error`, audit warnings as errors (`dotnet-security.md` Section 12) |
+| A filter matches no check | `checkov --check HIGH,CRITICAL` without a platform API key | Let every failed check count, exclude single IDs with a documented reason |
+| The input is not read | `checkov` with a binary plan, a damaged or missing file, or YAML from a pipe | Write the input to a file and validate it first (`infrastructure-security.md` Section 11) |
+| There is nothing to check | License scan before the packages are installed; NuGet audit with a feed without vulnerability data | Install first; configure an audit source |
+| A wrapper keeps the options | `npx --no <tool> --option` | `npx --no -- <tool> --option` |
+| The configuration file is missing | `trivy.yaml` was renamed, or the step runs in another folder | See the next rules |
+
+- **ALWAYS** make the pipeline fail when a scanner's configuration file is missing or empty. Many scanners
+  look for a default file name and use their built-in rules without an error when it is not there: with
+  `exit-code: 1` in `trivy.yaml`, the same scan passed as soon as the file was renamed (tested).
+- **ALWAYS** name the file explicitly (e.g., `--config <file>`). Trivy, Gitleaks, Semgrep, Bandit, yamllint
+  and Checkov then stop when it is missing (tested). cargo-deny falls back to its defaults even then, and
+  Gitleaks finds nothing at all with an empty file (tested) — check the file before the scan:
+
+```yaml
+# ✅ DO — the rules are part of the check: stop when the file is missing or empty
+- name: Rust — cargo-deny
+  run: |
+    test -s deny.toml || { echo "::error::deny.toml is missing or empty"; exit 1; }
+    cargo deny check
+
+# ❌ DON'T — without deny.toml the built-in rules apply, and the step still passes
+- name: Rust — cargo-deny
+  run: cargo deny check
 ```
 
 ---
@@ -581,17 +650,31 @@ updates:
 | Proprietary / Commercial | ❌ Legal review | License terms vary — always review |
 
 ```bash
-# ✅ DO — license scanning in CI/CD
-# Node.js
-npx license-checker --production --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC"
+# ✅ DO — license scanning in CI/CD with pinned scanners (Section 3.1)
+# Node.js — installed once with: npm install --save-dev --save-exact license-checker-rseidelsohn@5.0.1
+npx --no -- license-checker-rseidelsohn --production --excludePrivatePackages \
+  --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC"
 
-# Python
-pip install pip-licenses
-pip-licenses --allow-only="MIT;Apache Software License;BSD License;ISC License"
+# Python — requirements-licenses.txt pins pip-licenses==5.5.5 with hashes
+pip install --require-hashes -r requirements-licenses.txt
+pip-licenses --allow-only="MIT;MIT License;Apache-2.0;Apache Software License;BSD-2-Clause;BSD-3-Clause;BSD License;ISC;ISC License (ISCL)"
 
-# Java
-mvn license:check
+# Java — or pin the plugin version in the POM, where the update bot finds it
+mvn org.codehaus.mojo:license-maven-plugin:2.10.0:add-third-party \
+  -Dlicense.force=true -Dlicense.failOnMissing=true -Dlicense.failOnBlacklist=true \
+  "-Dlicense.includedLicenses=MIT|MIT License|Apache-2.0|Apache License, Version 2.0|The Apache Software License, Version 2.0"
 ```
+
+- Write the options after `npx --no -- <tool>`. Without the two dashes, npm takes the options for itself:
+  the tool runs without its allowlist, and a GPL package passes (tested with npm 11.11). `--no` stops the
+  step when the tool is not installed — in CI, `npx` otherwise downloads the newest version without asking.
+- `--onlyAllow` searches the list entries as text: a package under `MIT AND GPL-3.0-only` passes (tested).
+  Review combined licenses with `AND` yourself.
+- `pip-licenses` reads the installed packages: install the project first, because an empty environment
+  passes. Packages report either SPDX identifiers or the older classifier names — list both spellings, and
+  add combined expressions such as `Apache-2.0 OR BSD-2-Clause` as an entry of their own (tested).
+- `license.force` makes the Maven plugin check every time. Without it, the check is skipped while the report
+  of an earlier run is up to date — even after a license was removed from the allowlist (tested).
 
 ---
 
@@ -620,6 +703,8 @@ mvn license:check
 | Missing or uncommitted lock files | Non-reproducible builds — different versions per environment |
 | `npm install` instead of `npm ci` in CI/CD | Does not enforce lock file — allows version drift |
 | Unscanned dependencies in CI/CD | Known CVEs shipped to production |
+| Scanner installed without a version (`pip install <scanner>`, `@latest`) | A malicious release runs in every pipeline |
+| Scanner step that has never failed on a known finding | May pass without checking anything |
 | Suppressed vulnerability alerts without documentation | Untracked risk acceptance |
 | `curl \| bash` installation without verification | Arbitrary code execution from untrusted source |
 | Package repository without signature check (`trusted=yes`, `gpgcheck=0`) | Unsigned packages run as root on every update |

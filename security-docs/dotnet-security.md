@@ -7,7 +7,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when .NET or C# code is in scope — web applications, desktop
 > applications (WPF, WinForms) and command-line tools alike.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Section 1); 2026-12-24 (Sections 13 to 16). The examples in Sections 13.1
+> Last reviewed: 2026-12-23 (Section 1); 2026-12-24 (Sections 13 to 16); 2026-12-25 (Section 12, tested with
+> SDK 10.0.404 for `net8.0` and `net10.0`). The examples in Sections 13.1
 > and 14 were tested with the .NET 11 runtime (target `net10.0`) on macOS, including the attack cases;
 > of the revocation check, only the rejecting cases. The Windows-only parts (DPAPI, user settings, DLL
 > search path, manifest) were compiled for `net10.0-windows` with the analyzers enabled and checked
@@ -329,7 +330,13 @@ _logger.LogInformation("Password used: {Password}", password);
 ## 12. DEPENDENCIES & SUPPLY CHAIN (IEC 62443 / CRA)
 
 - **ALWAYS** pin NuGet package versions explicitly in `.csproj` — avoid floating versions (`*`).
-- Run **`dotnet list package --vulnerable`** in every CI/CD pipeline — fail on High/Critical CVEs.
+- **ALWAYS** let the restore fail on High/Critical CVEs: NuGet audits packages during `dotnet restore`, but
+  only warns by default. `dotnet list package --vulnerable` lists findings and exits with 0 (tested with
+  SDK 10.0.404) — it does not stop a pipeline.
+- Turn the warnings for missing audit data (`NU1900`, `NU1905`) into errors as well — otherwise the restore
+  passes unchecked when the vulnerability data cannot be loaded (tested).
+- **ALWAYS** set an audit source when a private feed is the only package source. A feed without vulnerability
+  data is not reported: a vulnerable package passes without a warning (tested).
 - Enable **Dependabot** or **Renovate** for automated security updates.
 - Maintain an **SBOM** for all NuGet dependencies.
 - **NEVER** use packages that are unmaintained, deprecated, or have known unpatched CVEs.
@@ -341,9 +348,36 @@ _logger.LogInformation("Password used: {Password}", password);
 <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
 ```
 
+```xml
+<!-- ✅ DO — Directory.Build.props: high and critical advisories stop the restore -->
+<Project>
+  <PropertyGroup>
+    <NuGetAuditMode>all</NuGetAuditMode>  <!-- transitive packages too; default only from net10.0 on -->
+    <!-- NU1903 high · NU1904 critical · NU1900/NU1905 no audit data: fail closed -->
+    <WarningsAsErrors>$(WarningsAsErrors);NU1900;NU1903;NU1904;NU1905</WarningsAsErrors>
+  </PropertyGroup>
+</Project>
+```
+
+```xml
+<!-- ✅ DO — nuget.config: packages only from the private feed, vulnerability data from nuget.org -->
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="internal" value="https://nuget.mycompany.example/v3/index.json" />
+  </packageSources>
+  <auditSources>
+    <clear />
+    <add key="nuget.org" value="https://data.nuget.org/v3/index.json" />
+  </auditSources>
+</configuration>
+```
+
 ```bash
-# ✅ DO — in CI
+# ✅ DO — in CI: fails with exit code 1 on a high or critical advisory
 dotnet restore
+
+# ❌ DON'T — as the only check: reports findings, but exits with 0
 dotnet list package --vulnerable --include-transitive
 ```
 

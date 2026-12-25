@@ -6,7 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when Python code is in scope.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Section 1 only)
+> Last reviewed: 2026-12-23 (Section 1); 2026-12-25 (vulnerability scan in Section 12)
 
 ---
 
@@ -410,7 +410,8 @@ logger.info("User password: %s", password)
 ## 12. DEPENDENCIES & SUPPLY CHAIN (IEC 62443 / CRA)
 
 - **Pin all dependency versions exactly** in `requirements.txt` or `pyproject.toml` — no open ranges.
-- Use **`pip-audit`** in every CI/CD pipeline — fail the build on High/Critical CVEs.
+- Use **`pip-audit`** in every CI/CD pipeline — it fails the build on every known vulnerability and has no
+  severity filter (tested with 2.10.1). Pin it like any other package (`dependency-security.md` Section 3.1).
 - Use **`pip install --require-hashes`** to enforce integrity of downloaded packages.
 - Enable **Dependabot** or **Renovate** for automated security updates.
 - Maintain an **SBOM** for all Python dependencies.

@@ -8,6 +8,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Configuration, CSP, middleware and Zod examples tested with Astro 7.4.7 (static output; examples that
 > need an adapter were checked against the config schema only). Last reviewed: 2026-11-28
+> (Semgrep call in Section 12: 2026-12-25)
 
 ---
 
@@ -785,7 +786,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
 # ✅ DO — CI/CD security checks
 npm audit --audit-level=high
 npx astro check
-semgrep --config=p/typescript --config=p/security-audit src/   # install via pipx, Homebrew or container — not npx
+# Semgrep: install via pipx, Homebrew or container — not npx. Without --error, findings exit with 0
+semgrep scan --error --config=p/typescript --config=p/security-audit src/
 
 # ✅ DO — keep Astro updated (check release notes for CVEs)
 npm update astro
