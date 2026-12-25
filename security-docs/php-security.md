@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when PHP code is in scope.
 > Global security rules always apply — see `security.md`. WordPress core, plugins and themes:
 > `wordpress-security.md` as well.
-> Last reviewed: 2026-12-25 (rules on PHP versions in Section 1 only)
+> Last reviewed: 2026-12-25 (PHP versions in Section 1 and `php.ini` in Section 11 only)
 
 ---
 
@@ -521,7 +521,9 @@ $_SESSION['user_id'] = $userId;   // session fixation attack possible
 - Set all security headers on every response — use middleware or a single bootstrap file.
 - **NEVER** expose PHP version (`expose_php = Off`).
 - **NEVER** display errors in production (`display_errors = Off`, `log_errors = On`).
-- Disable dangerous functions in `php.ini` if not needed by the application.
+- Disable dangerous functions in `php.ini` if not needed by the application. **ALWAYS** check the value PHP
+  really uses (`php-fpm -i`; `php -i` for the command line, which often reads a different `php.ini`): PHP
+  does not report a list it read only in part.
 
 ```ini
 ; ✅ DO — php.ini production hardening
@@ -540,9 +542,9 @@ session.cookie_samesite = Strict
 session.use_strict_mode = On
 session.use_only_cookies = On
 
-; Disable dangerous functions (tailor to your application)
-disable_functions = exec,passthru,shell_exec,system,proc_open,popen,\
-                    curl_exec,curl_multi_exec,parse_ini_file,show_source
+; Disable dangerous functions (tailor to your application). Keep the list on one line: PHP has no line
+; continuation here and silently ignores the second line, so its functions stay callable.
+disable_functions = exec,passthru,shell_exec,system,proc_open,popen,curl_exec,curl_multi_exec,parse_ini_file,show_source
 
 upload_max_filesize = 10M
 post_max_size       = 12M
