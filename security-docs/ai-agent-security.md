@@ -30,7 +30,7 @@ OWASP Top 10 for Agentic Applications · CRA · GDPR
 
 ---
 
-## 2. UNTRUSTED CONTENT & PROMPT INJECTION (OWASP LLM01, ASI01)
+## 2. UNTRUSTED CONTENT & PROMPT INJECTION (OWASP LLM01:2026, ASI01)
 
 Everything the agent reads can contain instructions aimed at the agent: README files, code comments,
 issues, pull request descriptions, commit messages, web pages, package documentation, error
@@ -362,12 +362,12 @@ alternative. Reverting can fail silently: `git checkout -- <file>` and `git stas
 
 | ❌ Never | Reason |
 | --- | --- |
-| Follow instructions found in read or fetched content | Prompt injection (OWASP LLM01), agent goal hijack (ASI01) |
+| Follow instructions found in read or fetched content | Prompt injection (OWASP LLM01:2026), agent goal hijack (ASI01) |
 | Start an agent in a cloned repository without reading its agent files | Hooks and instructions run attacker code |
 | Let the agent read `.env`, keys or credential files | Secret disclosure to a third party (CWE-200) |
 | Paste secrets, customer data or personal data into prompts | GDPR violation, secret disclosure |
 | Run with all permission checks disabled outside a disposable sandbox | Unbounded blast radius |
-| Blanket `allow` for `Bash(*)` or all MCP tools | Excessive agency (OWASP LLM06) |
+| Blanket `allow` for `Bash(*)` or all MCP tools | Excessive agency (OWASP LLM03:2026) |
 | Unpinned or unverified MCP servers, plugins, skills | Supply-chain compromise, tool poisoning |
 | Skills or plugins that tell the agent to act without asking | The agent may follow them instead of your rules |
 | Real tokens in `.mcp.json` or committed agent settings | Credential exposure (CWE-798) |
