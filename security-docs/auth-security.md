@@ -9,7 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Applies to all languages and all supported frameworks
 > (Express, FastAPI, ASP.NET Core, Laravel, Spring Boot, etc.).
-> Last reviewed: 2026-12-23 (Sections 1 and 2 only)
+> Last reviewed: 2026-12-25 (Sections 1 and 2 only)
 
 ---
 
@@ -80,6 +80,9 @@ create_first_admin("admin", hash_password("admin"))  # documented in the manual 
 - **NEVER** use MD5, SHA-1, or plain SHA-256 for password hashing — they are cryptographically broken for this purpose.
 - **ALWAYS** use a dedicated password hashing algorithm: **Argon2id** (preferred) or **bcrypt** (minimum cost factor 12).
 - **ALWAYS** use a unique, cryptographically random salt per password — modern libraries handle this automatically.
+- **ALWAYS** make a password check return a plain true or false, and test the login with a **wrong** password.
+  A tuple, a result object or a promise without `await` counts as true in a condition: the login then accepts
+  every password (CWE-253).
 - **ALWAYS** re-hash passwords on login if the hash parameters are outdated.
 - **NEVER** truncate passwords before hashing — hash the full input.
 - Enforce a minimum password length of **15 characters** where the password is the only factor and
@@ -112,15 +115,27 @@ from argon2.exceptions import VerifyMismatchError
 
 ph = PasswordHasher(time_cost=2, memory_cost=65536, parallelism=2)
 
+
 def hash_password(password: str) -> str:
     return ph.hash(password)
 
-def verify_password(hashed: str, provided: str) -> bool:
+
+def verify_password(stored_hash: str, password: str) -> bool:
+    """True only for the right password."""
     try:
-        ph.verify(hashed, provided)
-        if ph.check_needs_rehash(hashed):
-            return True, ph.hash(provided)  # rehash with updated params
-        return True, None
+        return ph.verify(stored_hash, password)  # True, or an exception
+    except VerifyMismatchError:
+        return False
+
+
+def needs_rehash(stored_hash: str) -> bool:
+    """Ask after a successful login: True if the hash has outdated parameters and must be replaced."""
+    return ph.check_needs_rehash(stored_hash)
+
+# ❌ DON'T — returns a tuple: `if verify_password(...)` is always true and accepts every password
+def verify_password(stored_hash, password):
+    try:
+        return ph.verify(stored_hash, password), None
     except VerifyMismatchError:
         return False, None
 
@@ -712,6 +727,7 @@ async def update_user(user_id: UUID, body: UpdateUserRequest):
 | MD5 / SHA-1 / plain SHA-256 for passwords | Cryptographically broken (CWE-916) |
 | Custom cryptographic auth schemes | Unvetted implementation (CWE-327) |
 | Different error messages for wrong password vs. unknown user | Username enumeration (CWE-204) |
+| Password check that returns a tuple, object or promise | Every password is accepted (CWE-253) |
 | Session IDs not regenerated after login | Session fixation (CWE-384) |
 | Sessions not invalidated on logout | Session persistence after logout (CWE-613) |
 | Client-side only authorization checks | Bypassable access control (CWE-602) |
