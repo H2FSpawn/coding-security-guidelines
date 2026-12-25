@@ -347,6 +347,9 @@ jwt.encode(payload, "", algorithm="none")  # auth bypass
 - Use the **`cryptography`** library (by PyCA) — **never** use `pycrypto` (unmaintained, vulnerable).
 - **NEVER** implement custom cryptographic algorithms.
 - Use **`secrets`** module (not `random`) for all security-sensitive random values.
+- **ALWAYS** pass `context=ssl.create_default_context()` to `smtplib`, `imaplib`, `poplib` and `ftplib`.
+  Without it, `starttls()`, `SMTP_SSL()` and their counterparts accept any certificate, so the password can
+  go to any server on the way (tested with Python 3.14 and 3.15) — `network-security.md` Section 2.1.
 
 ```python
 # ✅ DO — cryptographically secure random token
@@ -360,7 +363,17 @@ aesgcm = AESGCM(key)
 nonce = secrets.token_bytes(12)
 ciphertext = aesgcm.encrypt(nonce, plaintext, associated_data)
 
+# ✅ DO — check the mail server's certificate before the password is sent
+import smtplib
+import ssl
+
+with smtplib.SMTP("smtp.example.com", 587, timeout=10) as server:
+    server.starttls(context=ssl.create_default_context())
+    server.login(smtp_user, smtp_password)
+
 # ❌ DON'T
+server.starttls()  # accepts any certificate
+
 import random
 token = str(random.randint(0, 999999))  # NOT cryptographically secure
 

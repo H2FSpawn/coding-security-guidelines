@@ -9,7 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · OWASP Top 10 ·
 > Global security rules always apply — see `security.md`.
 > Applies to all environments: AWS, Azure, GCP, on-premise, Kubernetes,
 > small office and home networks, and hybrid deployments. Last reviewed: 2026-12-21 (Section 8: 2026-12-23;
-> key exchange groups in Section 2: 2026-12-25;
+> key exchange groups in Section 2 and Section 2.1: 2026-12-25;
 > Section 5.1: 2026-12-24 — its nftables and iptables rules were tested with network namespaces, nftables 1.1.6
 > and iptables 1.8.11 with the nf_tables backend, including the sources that must be rejected; IaC scan in
 > Section 9: 2026-12-25)
@@ -192,6 +192,40 @@ var handler = new HttpClientHandler
     ServerCertificateCustomValidationCallback = (_, _, _, _) => true,  // bypasses validation
     SslProtocols = SslProtocols.Ssl3 | SslProtocols.Tls,              // broken protocols
 };
+```
+
+### 2.1 Clients that do not check the certificate by default
+
+A client has to check two things: that a trusted CA issued the certificate, and that it was issued for the
+host the client connects to. Some check only the first or neither until you configure it, and nothing tells
+you. Anyone on the network path can then read and change the connection (CWE-295, CWE-297).
+
+| Client | Checks by default | Full check |
+| --- | --- | --- |
+| nginx as a proxy to an HTTPS backend | Nothing | `proxy_ssl_verify on;` with `proxy_ssl_trusted_certificate` |
+| Python `smtplib`, `imaplib`, `poplib`, `ftplib` | Nothing | `context=ssl.create_default_context()` (`python-security.md` Section 10) |
+| Fluent Bit outputs | The CA, not the host name | `tls.verify_hostname: on` (`logging-security.md` Section 5) |
+| PostgreSQL clients (libpq) | Nothing | `sslmode=verify-full`; other databases: `sql-security.md` Section 10 |
+
+- **ALWAYS** prove that the check works: point the client to `wrong.host.badssl.com` (trusted CA, other host
+  name) and to `self-signed.badssl.com`, with test data only. Both connections must fail, and one to a server
+  with a correct certificate must succeed. That is how the first three rows were tested (nginx 1.31.11,
+  Python 3.14 and 3.15, Fluent Bit 5.2.1); the last one follows the PostgreSQL documentation.
+
+```nginx
+# ✅ DO — Nginx: check the certificate of the backend
+location / {
+    proxy_pass https://backend.internal.example.com;
+    proxy_ssl_server_name on;                 # send the host name (SNI)
+    proxy_ssl_verify on;                      # default: off
+    proxy_ssl_trusted_certificate /etc/nginx/ca/internal-ca.crt;
+    proxy_ssl_verify_depth 2;                 # the default 1 rejects chains with two intermediate CAs
+}
+
+# ❌ DON'T — encrypted, but any certificate is accepted
+location / {
+    proxy_pass https://backend.internal.example.com;
+}
 ```
 
 ---
