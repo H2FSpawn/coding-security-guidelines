@@ -10,7 +10,7 @@ Aligned with: IEC 62443-4-1 · OWASP Top 10 · CWE Top 25 · CRA · GDPR
 > Global security rules always apply — see `security.md`. Own PHP code: `php-security.md`; plugins
 > and themes as dependencies: `dependency-security.md`; personal data: `privacy-gdpr.md`; the server:
 > `system-hardening-security.md`; TLS: `network-security.md` Section 2.
-> Last reviewed: 2026-12-24 — checked against WordPress 7.2, its source code and the
+> Last reviewed: 2026-12-24 (PHP versions in Section 2: 2026-12-25) — checked against WordPress 7.2, its source code and the
 > developer.wordpress.org documentation. The examples were tested on WordPress 7.2 with PHP 8.6
 > (SQLite database), the nginx rules with nginx and PHP-FPM on Ubuntu 26.04, including the attack
 > cases.
@@ -39,9 +39,10 @@ Aligned with: IEC 62443-4-1 · OWASP Top 10 · CWE Top 25 · CRA · GDPR
 - **ALWAYS** delete plugins and themes you do not use — deactivating is not enough. Their files stay
   on the server, and a PHP file without an `ABSPATH` check still runs when it is requested directly
   (tested). Keep the active theme, its parent and one current default theme as a fallback.
-- **ALWAYS** run a PHP version that still receives security fixes (php.net, "Supported Versions").
-  WordPress recommends PHP 8.3 or later; that it still runs on PHP 7.4 does not make 7.4 safe — those
-  versions are end of life.
+- **ALWAYS** run a PHP version that still receives security fixes — by the php.net list "Supported
+  Versions", or, for PHP from the distribution's own repositories, by the distribution's support period for
+  that package (`php-security.md` Section 1). WordPress recommends PHP 8.3 or later; that it still runs on
+  PHP 7.4 does not make 7.4 safe — php.net ended its support in 2022.
 - **ALWAYS** back up the database and `wp-content`, encrypted and off the server, and test the
   restore. **NEVER** leave backups, database dumps or archives (`backup.zip`, `db.sql`) in the web
   root — the web server hands them out to anyone who guesses the name.

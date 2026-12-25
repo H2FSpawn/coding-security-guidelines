@@ -7,6 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when PHP code is in scope.
 > Global security rules always apply — see `security.md`. WordPress core, plugins and themes:
 > `wordpress-security.md` as well.
+> Last reviewed: 2026-12-25 (rules on PHP versions in Section 1 only)
 
 ---
 
@@ -15,6 +16,15 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **ALWAYS** use a PHP version that still receives security fixes — never an end-of-life version.
   php.net lists the end of security support for each supported version
   ([Supported Versions](https://www.php.net/supported-versions.php)); plan the upgrade before that date.
+- PHP from the distribution's own repositories follows the distribution's support period for that package
+  instead: the distribution backports fixes, often for longer than php.net. The period can also be shorter
+  than that of the distribution release, and even shorter than on php.net. **ALWAYS** look up the package
+  itself in the distribution's lifecycle documentation, including the repository section it comes from.
+- Distributions rate vulnerabilities themselves: fixes for minor ones may come late or not at all, and the
+  PHP version number does not show backported fixes. Look up single vulnerabilities in the distribution's
+  security tracker.
+- A third-party repository with newer PHP versions is a new package source — check it as described in
+  `dependency-security.md` Section 5.1 before adding it.
 - **ALWAYS** validate and sanitize **all** user input — `$_GET`, `$_POST`, `$_COOKIE`, `$_SERVER`, `$_FILES`.
 - **NEVER** trust user input — treat every external value as hostile.
 - **ALWAYS** escape output context-appropriately — HTML, JS, SQL, shell, URL each require different escaping.
