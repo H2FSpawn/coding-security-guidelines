@@ -10,7 +10,7 @@ OWASP Top 10 for Agentic Applications · CRA · GDPR
 > suggested by an AI is added, or when the agent processes content from untrusted sources
 > (web pages, issues, pull requests, third-party repositories, downloaded files).
 > The core agent rules in `security.md` Section 2.4 always apply.
-> Last reviewed: 2026-12-21 (Section 3: 2026-12-23; Section 2: 2026-12-24; Section 5: 2026-12-25)
+> Last reviewed: 2026-12-21 (Section 3: 2026-12-23; Section 2: 2026-12-24; Sections 4 and 5: 2026-12-25)
 
 ---
 
@@ -116,6 +116,15 @@ summaries. A secret read by the agent counts as **disclosed to a third party**.
 - **NEVER** run the agent with all permission checks disabled (e.g., `--dangerously-skip-permissions`)
   outside a disposable container or VM without credentials and without access to production.
 - **ALWAYS** prefer the agent's sandbox or a dev container for long autonomous runs.
+- **ALWAYS** check which rights the command-line logins on the machine carry — source code hosting, cloud,
+  package registries. The agent acts with them; `gh auth status`, for example, lists the scopes of the
+  GitHub login. Grant destructive rights such as deleting repositories only for the task and remove them
+  afterwards (`gh auth refresh --remove-scopes delete_repo`).
+- An approval rule or a hook matches a command, not an action: a rule for `gh repo delete` does not see the
+  same deletion sent with `gh api`. Only a missing right stops both.
+- Where possible, give the agent a token of its own: limited to one repository and the permissions of the
+  task, with a short lifetime. For the GitHub CLI, `GH_TOKEN` in the agent's environment takes precedence
+  over the stored login (tested). The stored login stays within reach, so keep its rights small as well.
 - **ALWAYS** re-check the syntax below against the current Claude Code documentation before relying
   on it — configuration keys change between versions (see `security.md` Section 2.2).
 
@@ -137,6 +146,7 @@ summaries. A secret read by the agent counts as **disclosed to a third party**.
       "Bash(git filter-repo:*)",
       "Bash(rm -rf:*)",
       "Bash(gh pr merge:*)",
+      "Bash(gh repo delete:*)",
       "Bash(docker compose down -v:*)"
     ]
   }
