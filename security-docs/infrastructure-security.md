@@ -7,7 +7,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when infrastructure code is in scope:
 > Terraform, Bicep, CloudFormation, Ansible, cloud console configurations (Azure / AWS / GCP),
 > network architecture, TLS/PKI, firewall rules, or cloud IAM.
-> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21 (Section 3: 2026-12-23)
+> Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21 (Section 3: 2026-12-23;
+> plan and scan steps in Sections 3 and 11: 2026-12-25)
 
 ---
 
@@ -19,7 +20,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **NEVER** use root accounts or global admin accounts for day-to-day operations.
 - **ALWAYS** enforce **MFA** for all human identities — especially privileged accounts.
 - **NEVER** expose management interfaces (SSH, RDP, Kubernetes API, database ports) directly to the internet.
-- Run **Checkov**, **Trivy**, or **tfsec** (now merged into Trivy) on all IaC in CI/CD — fail on High/Critical findings.
+- Run **Checkov** or **Trivy** (tfsec has been merged into Trivy) on all IaC in CI/CD — fail on High/Critical findings (Section 11).
 - Maintain an **SBOM** and asset inventory for all infrastructure components.
 - **ALWAYS** harden hosts, clusters and cloud accounts against a recorded baseline (e.g., CIS Benchmarks) and check them for drift — `system-hardening-security.md`.
 - Vendor-managed systems (appliances, NAS, firewalls) may silently revert local changes to system files (sudoers, cron, scripts) during updates. Keep customisations in locations the vendor documents as persistent, re-apply them with an idempotent task at boot, and **verify every custom integration after each update**.
@@ -115,9 +116,10 @@ resource "azurerm_postgresql_flexible_server" "main" {
 
 # ✅ DO — CI pipeline: plan → scan → apply
 # 1. terraform plan -out=tfplan
-# 2. checkov -f tfplan --framework terraform_plan
-# 3. manual approval gate
-# 4. terraform apply tfplan
+# 2. terraform show -json tfplan > tfplan.json          (Checkov cannot read the binary plan)
+# 3. checkov -f tfplan.json --framework terraform_plan  (full example: Section 11)
+# 4. manual approval gate
+# 5. terraform apply tfplan
 
 # ❌ DON'T — open version range
 required_providers {
@@ -515,7 +517,16 @@ resource "azurerm_monitor_activity_log_alert" "public_storage" {
 - Store pipeline secrets in the platform secret store — **NEVER** in pipeline YAML or environment variables visible in logs.
 - Enable **branch protection** — require PR reviews and passing security scans before merge.
 - If the platform plan does not offer branch protection, **document the gap** and add compensating measures: a local `pre-push` hook that blocks pushes to the protected branch (it only covers machines where it is installed and is bypassed with `--no-verify` — a guard rail, not a control), the smallest possible set of accounts with write access, and a manual approval step before deploys where the platform offers one.
-- Run **Checkov** / **Trivy** on every PR — fail on High/Critical IaC findings.
+- Run **Checkov** / **Trivy** on every PR — fail on High/Critical IaC findings, and prove once that the step
+  fails (`dependency-security.md` Section 3.2). These calls pass on insecure code (all tested):
+  - `trivy config .` reports findings but exits with 0 — add `--exit-code 1`.
+  - Checkov knows severities only with a platform API key. Without one, `--check HIGH,CRITICAL` runs no check
+    at all and `--hard-fail-on HIGH` never fails. Let every failed check count and exclude single checks by
+    ID with a documented reason — or filter by severity with Trivy, which needs no key.
+  - Checkov exits with 0 when the plan is binary, damaged, empty or missing — validate the JSON file first.
+- Treat plan files like a secret: `tfplan` and its JSON form contain sensitive variables in plain text,
+  although the printed plan masks them (tested). **NEVER** upload the JSON form. If a later job applies the
+  plan, restrict who can download the artifact and keep it only as long as needed.
 - Locally installed plugins, collections or packages can hide failures that a clean CI runner reports. **Reproduce CI conditions locally** before trusting a green local run (e.g., an empty `HOME` or a fresh container).
 - **Test and lint with the tool versions production runs** (interpreter, automation engine, runtime). Record the production versions next to the pipeline; a green run on newer tooling does not prove the code works on the older one.
 
@@ -529,16 +540,19 @@ resource "azurerm_monitor_activity_log_alert" "public_storage" {
     subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
     # No client-secret — uses OIDC federation
 
+# With hashicorp/setup-terraform set terraform_wrapper: false — the wrapper copies everything a command
+# prints, here the sensitive values in the JSON, into a step output
 - name: Terraform Plan
-  run: terraform plan -out=tfplan
+  run: |
+    terraform plan -out=tfplan
+    terraform show -json tfplan > tfplan.json
+    jq -e .format_version tfplan.json > /dev/null   # Checkov passes on a damaged or empty file
 
 - name: Checkov Scan
   uses: bridgecrewio/checkov-action@c10e2438743528f9e4549758fad8b7a62052541d  # v12.3136.0
   with:
-    file: tfplan
+    file: tfplan.json
     framework: terraform_plan
-    halt_on_broken_checks: true
-    check: HIGH,CRITICAL
 
 # Manual approval gate before apply — configured in GitHub Environments
 

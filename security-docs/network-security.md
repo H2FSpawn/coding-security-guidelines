@@ -10,7 +10,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · OWASP Top 10 ·
 > Applies to all environments: AWS, Azure, GCP, on-premise, Kubernetes,
 > small office and home networks, and hybrid deployments. Last reviewed: 2026-12-21 (Section 8: 2026-12-23;
 > Section 5.1: 2026-12-24 — its nftables and iptables rules were tested with network namespaces, nftables 1.1.6
-> and iptables 1.8.11 with the nf_tables backend, including the sources that must be rejected)
+> and iptables 1.8.11 with the nf_tables backend, including the sources that must be rejected; IaC scan in
+> Section 9: 2026-12-25)
 
 ---
 
@@ -707,7 +708,7 @@ resource "aws_route53_record" "db_public" {
 
 ## 9. SECURE INFRASTRUCTURE AS CODE (IaC)
 
-- **ALWAYS** scan IaC templates for misconfigurations before deployment — use Checkov, tfsec, or KICS.
+- **ALWAYS** scan IaC templates for misconfigurations before deployment — use Checkov, Trivy, or KICS.
 - **NEVER** hardcode IP addresses, secrets, or credentials in IaC files — use variables and secrets managers.
 - **ALWAYS** enforce least privilege in IAM roles and policies defined in IaC.
 - **ALWAYS** enable versioning and state locking on Terraform state files.
@@ -737,8 +738,8 @@ terraform {
 
 ```bash
 # ✅ DO — scan IaC before deployment in CI/CD
-checkov -d . --framework terraform --soft-fail-on MEDIUM
-trivy config . --severity HIGH,CRITICAL   # tfsec has been merged into Trivy
+checkov -d . --framework terraform                      # severity options need a platform API key
+trivy config . --severity HIGH,CRITICAL --exit-code 1   # without --exit-code, findings pass
 ```
 
 ---

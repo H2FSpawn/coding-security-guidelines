@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when YAML files are in scope:
 > Kubernetes manifests, Helm charts, Docker Compose, CI/CD pipelines (GitHub Actions, GitLab CI, Azure Pipelines), Ansible playbooks, or any application config.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Sections 10, 14 and 15 only)
+> Last reviewed: 2026-12-23 (Sections 10, 14 and 15 only); 2026-12-25 (manifest scan in Section 9)
 
 ---
 
@@ -346,7 +346,9 @@ image: ubuntu
 - **NEVER** put secrets or credentials in `values.yaml` — even as placeholders with comments.
 - **ALWAYS** provide a `values.schema.json` to validate Helm values at deploy time.
 - **NEVER** use `{{ .Values.someField | quote }}` with unvalidated user-controlled values — template injection risk.
-- Use `helm lint` and `helm template | checkov` in CI to scan rendered manifests.
+- Use `helm lint` in CI and scan the rendered manifests: `helm template <chart> > rendered.yaml`, then
+  `checkov -f rendered.yaml --framework kubernetes`. Checkov does not read from a pipe —
+  `helm template | checkov` scans nothing and passes (tested).
 - Verify chart dependencies come from trusted, pinned repositories.
 - Use **Helm Secrets** plugin or **External Secrets Operator** for secret injection.
 

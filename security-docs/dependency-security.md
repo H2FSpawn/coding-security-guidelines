@@ -117,12 +117,13 @@ sqlalchemy = ">=1.0"
 - **ALWAYS** subscribe to security advisories for all critical dependencies.
 - Re-scan on every dependency update, not only on scheduled runs.
 - **ALWAYS** pin the scanners themselves like any other dependency (Section 3.1).
+- **ALWAYS** prove that each scanner step can fail (Section 3.2).
 
 | Ecosystem | Recommended Scanner |
 | --- | --- |
 | Node.js | `npm audit`, Snyk, Socket.dev |
 | Python | `pip-audit`, Safety, Snyk |
-| .NET | `dotnet list package --vulnerable`, Snyk |
+| .NET | NuGet audit during `dotnet restore` (`dotnet-security.md` Section 12), Snyk |
 | Java | OWASP Dependency-Check, Snyk |
 | Go | `govulncheck`, Snyk |
 | Rust | `cargo audit`, `cargo deny check advisories` |
@@ -186,7 +187,7 @@ pip-audit -r requirements.txt
 cargo audit
 composer audit
 govulncheck ./...
-trivy fs . --severity HIGH,CRITICAL
+trivy fs . --severity HIGH,CRITICAL --exit-code 1
 ```
 
 ### 3.1 Pinning the scanners
@@ -209,6 +210,40 @@ trivy fs . --severity HIGH,CRITICAL
   own `go.mod`, govulncheck also raised `golang.org/x/sys`, a runtime dependency of the service, from v0.30.0
   to v0.50.0 (tested); a separate module file, as in the example, leaves the service untouched.
 - The cooldown (Section 4.2) applies to scanners as well.
+
+### 3.2 Scanner steps that cannot fail
+
+- **ALWAYS** prove for every scanner step that it can fail: run it once against a known finding — a
+  vulnerable old version, an insecure resource, a disallowed license — and again after changing its options
+  or its version (`security.md` Section 3.9). A step can pass without having checked anything (all tested):
+
+| Reason | Example | Instead |
+| --- | --- | --- |
+| Findings do not change the exit code | `trivy fs .`, `semgrep --config …`, `dotnet list package --vulnerable` | `trivy … --exit-code 1`, `semgrep scan --error`, audit warnings as errors (`dotnet-security.md` Section 12) |
+| A filter matches no check | `checkov --check HIGH,CRITICAL` without a platform API key | Let every failed check count, exclude single IDs with a documented reason |
+| The input is not read | `checkov` with a binary plan, a damaged or missing file, or YAML from a pipe | Write the input to a file and validate it first (`infrastructure-security.md` Section 11) |
+| There is nothing to check | License scan before the packages are installed; NuGet audit with a feed without vulnerability data | Install first; configure an audit source |
+| A wrapper keeps the options | `npx --no <tool> --option` | `npx --no -- <tool> --option` |
+| The configuration file is missing | `trivy.yaml` was renamed, or the step runs in another folder | See the next rules |
+
+- **ALWAYS** make the pipeline fail when a scanner's configuration file is missing or empty. Many scanners
+  look for a default file name and use their built-in rules without an error when it is not there: with
+  `exit-code: 1` in `trivy.yaml`, the same scan passed as soon as the file was renamed (tested).
+- **ALWAYS** name the file explicitly (e.g., `--config <file>`). Trivy, Gitleaks, Semgrep, Bandit, yamllint
+  and Checkov then stop when it is missing (tested). cargo-deny falls back to its defaults even then, and
+  Gitleaks finds nothing at all with an empty file (tested) — check the file before the scan:
+
+```yaml
+# ✅ DO — the rules are part of the check: stop when the file is missing or empty
+- name: Rust — cargo-deny
+  run: |
+    test -s deny.toml || { echo "::error::deny.toml is missing or empty"; exit 1; }
+    cargo deny check
+
+# ❌ DON'T — without deny.toml the built-in rules apply, and the step still passes
+- name: Rust — cargo-deny
+  run: cargo deny check
+```
 
 ---
 
@@ -669,6 +704,7 @@ mvn org.codehaus.mojo:license-maven-plugin:2.10.0:add-third-party \
 | `npm install` instead of `npm ci` in CI/CD | Does not enforce lock file — allows version drift |
 | Unscanned dependencies in CI/CD | Known CVEs shipped to production |
 | Scanner installed without a version (`pip install <scanner>`, `@latest`) | A malicious release runs in every pipeline |
+| Scanner step that has never failed on a known finding | May pass without checking anything |
 | Suppressed vulnerability alerts without documentation | Untracked risk acceptance |
 | `curl \| bash` installation without verification | Arbitrary code execution from untrusted source |
 | Package repository without signature check (`trusted=yes`, `gpgcheck=0`) | Unsigned packages run as root on every update |

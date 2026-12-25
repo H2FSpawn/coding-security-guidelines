@@ -475,8 +475,8 @@ The general rules are in `dependency-security.md`; this section adds what is spe
 - **ALWAYS** configure cargo-deny explicitly (example). The template from `cargo deny init` only warns
   about unknown registries and git sources. When `deny.toml` is missing — also when the file named with
   `--config` is missing — cargo-deny falls back to built-in defaults with only a log line, and unknown
-  git sources pass (tested): let CI fail when the file is missing. The license check covers your own
-  crates too, so give them a `license` field.
+  git sources pass (tested): let CI fail when the file is missing (example: `dependency-security.md`
+  Section 3.2). The license check covers your own crates too, so give them a `license` field.
 - `cargo vet` records who reviewed which crate version. `cargo vet init` exempts all current
   dependencies, so it checks only what is added later — one new direct dependency brought 13
   unreviewed crates in the test. Review them, or import the audits of organisations you trust.

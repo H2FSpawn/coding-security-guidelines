@@ -667,7 +667,7 @@ vendor/bin/phpstan analyse src --level=max
 vendor/bin/psalm --taint-analysis
 
 # ✅ DO — Semgrep PHP security rules
-semgrep --config=p/php --config=p/security-audit src/
+semgrep scan --error --config=p/php --config=p/security-audit src/   # without --error, findings exit with 0
 
 # ❌ DON'T — skip composer.lock in VCS
 echo "composer.lock" >> .gitignore   # non-reproducible builds, unknown vulnerabilities
