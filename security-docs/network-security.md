@@ -9,6 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · OWASP Top 10 ·
 > Global security rules always apply — see `security.md`.
 > Applies to all environments: AWS, Azure, GCP, on-premise, Kubernetes,
 > small office and home networks, and hybrid deployments. Last reviewed: 2026-12-21 (Section 8: 2026-12-23;
+> key exchange groups in Section 2: 2026-12-25;
 > Section 5.1: 2026-12-24 — its nftables and iptables rules were tested with network namespaces, nftables 1.1.6
 > and iptables 1.8.11 with the nf_tables backend, including the sources that must be rejected; IaC scan in
 > Section 9: 2026-12-25)
@@ -33,10 +34,10 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · OWASP Top 10 ·
 
 - **ALWAYS** use TLS 1.3 where supported — fall back to TLS 1.2 only when required. BSI TR-02102-2
   (2026-01) recommends TLS 1.2 only until the end of 2031 and DHE cipher suites only until 2029.
-- **ALWAYS** enable hybrid post-quantum key exchange where server and TLS library support it: the
-  BSI-intended groups `SecP256r1MLKEM768` / `SecP384r1MLKEM1024` first, `X25519MLKEM768` for browsers,
-  classical groups as fallback (`cryptography-security.md` Section 4). Classical key exchange alone is
-  recommended by BSI only until the end of 2031.
+- **ALWAYS** enable hybrid post-quantum key exchange where server and TLS library support it: the groups
+  `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` accepted by BSI and `X25519MLKEM768` for browsers, then — after a
+  `/`, not a `:` — classical groups as fallback (`cryptography-security.md` Section 4). Classical key exchange
+  alone is recommended by BSI only until the end of 2031.
 - **ALWAYS** use certificates and signature schemes with RSA-PSS or ECDSA — BSI no longer recommends
   the PKCS#1 v1.5 schemes `rsa_pkcs1_*` (since the end of 2025). Prefer ECDSA certificates.
 - **NEVER** accept 0-RTT (early data) for anything that changes state — it is not protected against
@@ -82,8 +83,8 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     # ssl_ciphers applies to TLS 1.2 only — TLS 1.3 suites are configured separately and are all strong
     ssl_ciphers 'ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256';
-    # hybrid post-quantum groups first: BSI-intended, then browsers' X25519MLKEM768 (cryptography-security.md)
-    ssl_ecdh_curve SecP256r1MLKEM768:X25519MLKEM768:SecP384r1MLKEM1024:prime256v1:secp384r1:X25519;
+    # hybrid post-quantum groups, after the "/" classical ones for old clients (cryptography-security.md Section 4)
+    ssl_ecdh_curve SecP256r1MLKEM768:SecP384r1MLKEM1024:X25519MLKEM768/prime256v1:secp384r1:X25519;
     ssl_early_data off;   # no 0-RTT: early data can be replayed
     ssl_prefer_server_ciphers on;
     ssl_session_timeout 1d;

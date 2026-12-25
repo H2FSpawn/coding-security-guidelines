@@ -12,7 +12,8 @@ Aligned with: BSI TR-02102 · NIST FIPS 203/204/205 · IEC 62443-4-2 · CRA · O
 > boot-chain signing: `os-image-security.md`.
 > Aligned with BSI TR-02102-1 and TR-02102-2, version 2026-01 (January 2026); the TR gives
 > recommendations up to the end of 2032. Check the current versions once a year — key lengths,
-> algorithm lists and deadlines change. Last reviewed: 2026-11-28
+> algorithm lists and deadlines change. Last reviewed: 2026-11-28 (hybrid groups in
+> Section 4: 2026-12-25)
 
 ---
 
@@ -111,23 +112,31 @@ exists ("harvest now, decrypt later"). Signatures are only at risk from that poi
     until the end of 2030 (joint recommendation of BSI and European partner agencies); afterwards
     only hybrid with a quantum-safe KEM;
   - classical signatures expected until the **end of 2035** (EU roadmap), then hybrid only.
-- **ALWAYS** prefer protocol support over application-level constructions: in TLS 1.3, hybrid groups.
-  BSI intends to recommend `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` once their RFC is published;
-  browsers widely support `X25519MLKEM768`. Offer the BSI-intended groups first and `X25519MLKEM768`
-  for browser compatibility.
+- **ALWAYS** prefer protocol support over application-level constructions: in TLS 1.3, the hybrid groups of
+  RFC 10024. BSI already accepts `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` as conforming to TR-02102-2 and
+  will recommend them in its next version; `X25519MLKEM768`, which browsers widely support, may be offered in
+  addition (BSI, as of December 2026).
+- **ALWAYS** put the hybrid groups in a step of their own. In OpenSSL 3.5 and later, `/` separates the steps; in
+  a list with only `:`, all groups count as equally strong and the server avoids an extra round trip. A client
+  that knows a hybrid group but sends only a classical key share then gets a classical connection, whatever the
+  order of the list (tested with OpenSSL 3.5 and 4.1). OpenSSL's own default list has these steps — a list
+  without them is worse than none.
 
 ```bash
-# ✅ DO — check whether a server negotiates hybrid post-quantum key exchange (OpenSSL 3.5+)
-openssl s_client -connect example.com:443 -tls1_3 -groups X25519MLKEM768 </dev/null 2>/dev/null \
+# ✅ DO — check with a client that knows the hybrid group but sends only a classical key share (OpenSSL 3.5+)
+openssl s_client -connect example.com:443 -tls1_3 -groups '*X25519:X25519MLKEM768' </dev/null 2>/dev/null \
   | grep -E "Negotiated TLS1.3 group"
-# expected: Negotiated TLS1.3 group: X25519MLKEM768
+# expected: Negotiated TLS1.3 group: X25519MLKEM768 — no output: classical key exchange, or no connection
 ```
 
 ```nginx
-# ✅ DO — nginx built against OpenSSL 3.5+: BSI-intended hybrid groups first, X25519MLKEM768 for
-#    browsers, classical groups as fallback for old clients
+# ✅ DO — nginx built against OpenSSL 3.5+: hybrid groups first (the two accepted by BSI and X25519MLKEM768 for
+#    browsers), after the "/" classical groups as fallback for old clients
 ssl_protocols TLSv1.2 TLSv1.3;
-ssl_ecdh_curve SecP256r1MLKEM768:X25519MLKEM768:SecP384r1MLKEM1024:prime256v1:secp384r1:X25519;
+ssl_ecdh_curve SecP256r1MLKEM768:SecP384r1MLKEM1024:X25519MLKEM768/prime256v1:secp384r1:X25519;
+
+# ❌ DON'T — without "/", clients that know a hybrid group can still end up with a classical one
+ssl_ecdh_curve SecP256r1MLKEM768:SecP384r1MLKEM1024:X25519MLKEM768:prime256v1:secp384r1:X25519;
 ```
 
 ```python
