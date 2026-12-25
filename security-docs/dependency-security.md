@@ -537,6 +537,17 @@ maintain it: use it for the overview, and confirm the date at the source.
 
 - **ALWAYS** check which version the service really runs: write it to the log at startup. The shell, a version
   manager, a service definition or a virtual environment may still point to the old one.
+- **ALWAYS** set the default of a version manager to a major version that is installed, as a number
+  (`nvm alias default 24`). Names such as `lts/*` or `lts/krypton` move on with every release. If that release
+  is not installed, nvm selects nothing and says nothing: a new shell starts whichever other copy it finds
+  (tested with nvm 0.40.3 and 0.41.0).
+- A version manager works only in shells that load it. Scripts, scheduled jobs, services and desktop
+  programs use the system copy — **ALWAYS** check the version there, too, and remove copies nobody maintains.
+- **ALWAYS** update the version manager itself; installed with a script, it is updated by nobody. It reads
+  files of the repository you are in: with the documented hook for switching automatically, entering a
+  directory with a crafted `.nvmrc` was enough to run commands
+  ([CVE-2026-118905](https://github.com/nvm-sh/nvm/security/advisories/GHSA-vgqf-vc3m-4wv3), fixed in nvm
+  0.40.6). The project published 22 advisories in 2026.
 - **NEVER** let unattended updates change the major version of a runtime (for Python and PHP: the minor
   version). Test the change with the application first, then roll it out.
 - **ALWAYS** reinstall native modules (compiled extensions) for the new runtime, and load them once before
@@ -595,6 +606,9 @@ RUN npm run build
 RUN npm prune --omit=dev   # the production stage copies runtime dependencies only
 
 FROM node:24.24.0-alpine3.25@sha256:abc123... AS production
+# The official image does not set it: without it, Express and other libraries run in development mode.
+# Only here — in the build stage, npm would leave out the development dependencies.
+ENV NODE_ENV=production
 WORKDIR /app
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=builder --chown=appuser:appgroup /app/dist ./dist
