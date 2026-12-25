@@ -40,8 +40,8 @@ Aligned with: IEC 62443-4-1 · OWASP Top 10 · CWE Top 25 · CRA · GDPR
   on the server, and a PHP file without an `ABSPATH` check still runs when it is requested directly
   (tested). Keep the active theme, its parent and one current default theme as a fallback.
 - **ALWAYS** run a PHP version that still receives security fixes — by the php.net list "Supported
-  Versions", or, for PHP from the distribution's own repositories, by the distribution's support period for
-  that package (`php-security.md` Section 1). WordPress recommends PHP 8.3 or later; that it still runs on
+  Versions", or, for PHP from another source, by the support period of that source
+  (`dependency-security.md` Section 5.2). WordPress recommends PHP 8.3 or later; that it still runs on
   PHP 7.4 does not make 7.4 safe — php.net ended its support in 2022. An old PHP also holds back other
   fixes: automatic updates skip core, plugin and theme versions that need a newer PHP than the server has
   (WordPress 7.2 source code).

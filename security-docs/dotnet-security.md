@@ -19,6 +19,9 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 ## 1. GENERAL RULES
 
 - **ALWAYS** target the latest supported .NET LTS version — never use end-of-life runtimes.
+- **ALWAYS** publish self-contained applications again for every .NET security update: they carry their own
+  copy of the runtime, and an update of the installed runtime does not reach them (tested) —
+  `dependency-security.md` Section 5.2.
 - **ALWAYS** enable nullable reference types (`<Nullable>enable</Nullable>`) to reduce null-related bugs.
 - **ALWAYS** enable warnings as errors in CI (`<TreatWarningsAsErrors>true</TreatWarningsAsErrors>`).
 - **NEVER** suppress security-relevant compiler warnings (e.g., CA2100, CA3001–CA3147).

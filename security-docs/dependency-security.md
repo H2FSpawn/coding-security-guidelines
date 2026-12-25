@@ -8,7 +8,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > package installation, supply chain security, or third-party library
 > usage is in scope.
 > Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21 (Section 5.1: 2026-12-23;
-> Cargo in Sections 2 and 4.2: 2026-12-24; Sections 3 and 8, image configuration in Section 6: 2026-12-25)
+> Cargo in Sections 2 and 4.2: 2026-12-24; Sections 3, 5.2, 5.3 and 8, runtimes and image configuration in
+> Section 6: 2026-12-25)
 > Applies to all package ecosystems: npm, pip, NuGet, Composer, Maven,
 > Gradle, Go modules, Cargo, and RubyGems.
 
@@ -29,6 +30,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
   package's provenance (Section 4.1).
 - **ALWAYS** review the lock-file diff before committing — every new or changed transitive package
   is a new dependency (Section 4.2).
+- **ALWAYS** treat the runtime (Node.js, Python, PHP, Java, .NET) as a dependency with an end date of its
+  own (Section 5.2).
 
 ---
 
@@ -128,7 +131,7 @@ sqlalchemy = ">=1.0"
 | Go | `govulncheck`, Snyk |
 | Rust | `cargo audit`, `cargo deny check advisories` |
 | PHP | `composer audit` |
-| Containers | Trivy, Grype, Snyk Container |
+| Containers | Trivy, Grype, Snyk Container — check that the scanner sees the runtime (Section 5.2) |
 | Multi-ecosystem | Dependabot, Renovate, OWASP Dependency-Check |
 
 ```yaml
@@ -168,6 +171,14 @@ jobs:
           format: table
           exit-code: 1
           severity: HIGH,CRITICAL
+
+      # Trivy does not see a runtime that was not installed as a package (Section 5.2), Grype does
+      - name: Container — Grype image scan
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6  # v7.4.3
+        with:
+          image: myapp:${{ github.sha }}
+          output-format: table
+          severity-cutoff: high
 
       # tools/go.mod is a module of its own (Go 1.24+), filled once with
       # go get -tool -modfile=tools/go.mod golang.org/x/vuln/cmd/govulncheck@v1.10.0
@@ -474,6 +485,89 @@ apt-get install --allow-unauthenticated example-tool
 curl -fsSL https://packages.example.com/example.repo | sudo tee /etc/yum.repos.d/example.repo
 ```
 
+### 5.2 Runtimes: who maintains them, and until when
+
+Node.js, Python, PHP, Java or .NET are dependencies, too. The version number does not tell whether a
+runtime still receives security fixes — that depends on who built the copy you run (as of December 2026):
+
+| Version | Security fixes from one source | … and from another |
+| --- | --- | --- |
+| Python 3.9 | python.org: ended in October 2025 | Red Hat Enterprise Linux 9: for the life of the release; Red Hat Enterprise Linux 8: ended in November 2025 |
+| OpenJDK 11 | Eclipse Temurin: at least until January 2032 | Red Hat Enterprise Linux 9: ended in October 2024 (without a paid extension) |
+| Node.js 22 | Node.js project: until April 2027 | Ubuntu 26.04 (`universe`): still 22.22.1; the project has published six security releases after it |
+
+- **ALWAYS** record for each runtime where the copy comes from, who maintains it and until when — for this
+  package in this release of the distribution, not for the version number. Plan the change before that date.
+  A copy that nobody maintains counts as end of life.
+- **NEVER** take "no updates available" as proof that a runtime is maintained:
+  - A third-party repository with the major version in its address never offers the next one.
+  - Official container images keep the tags of unsupported versions, but
+    [do not rebuild them](https://github.com/docker-library/faq#what-do-you-mean-by-supported): the runtime
+    and the base system stop getting fixes.
+- **NEVER** rely on a vulnerability scan alone. In the official images for Node.js, Python and PHP, Trivy
+  0.76.2 did not list the runtime at all, and `--exit-on-eol` looks only at the base system: images with
+  Node.js 20 and Python 3.9 passed it. Grype 0.122.1 recognises the program file and reported 46 and 56
+  vulnerabilities for the same runtimes (tested). Check once that your runtime is in the package list of the
+  scanner (`trivy image --format json <image>`) — and in your SBOM.
+- Distributions fix vulnerabilities without raising the version number, and they rate them themselves: fixes
+  for minor ones may come late or not at all. Look up single vulnerabilities in the distribution's security
+  tracker.
+- Paid extended support counts only on systems where its package source is active and delivers updates.
+- The maintainer looks after the runtime, not after the packages you add to it. When the fix for a package
+  needs a newer runtime, **ALWAYS** upgrade the runtime, even if it is still maintained. Do not wait for an
+  error message: for Python 3.9, pip installs Django 4.2.30 and urllib3 2.6.3, both with known
+  vulnerabilities, without a hint that newer versions exist (tested). Composer refuses to install versions
+  with known vulnerabilities (tested with version 2.11).
+- Runtimes that are part of your application — Go, Rust, self-contained .NET, `jlink`, Electron — get fixes
+  only when you build and release again. **ALWAYS** treat a security release of such a runtime as a reason
+  for a release of your own.
+
+| Source of the runtime | Where to find the end date |
+| --- | --- |
+| The project itself: download, version manager, official container image | [Node.js](https://nodejs.org/en/about/previous-releases), [Python](https://devguide.python.org/versions/), [PHP](https://www.php.net/supported-versions.php), [Ruby](https://www.ruby-lang.org/en/downloads/branches/), [Go](https://go.dev/doc/devel/release#policy) (the two newest major releases), [.NET](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core) |
+| OpenJDK builds | The provider of the build, e.g. [Eclipse Temurin](https://adoptium.net/support) |
+| Distribution packages | Red Hat: [Application Streams life cycle](https://access.redhat.com/support/policy/updates/rhel-app-streams-life-cycle); Debian: `check-support-status` (package `debian-security-support`) names installed packages with limited or ended support; Ubuntu: `pro security-status` shows which installed packages are covered, and for how long |
+| Third-party repository | The publisher's own statement; check the repository as described in Section 5.1 |
+| Base system of a container image | `trivy image --exit-on-eol 1 <image>` |
+
+[endoflife.date](https://endoflife.date/) collects many of these dates and offers them as an API. Volunteers
+maintain it: use it for the overview, and confirm the date at the source.
+
+### 5.3 Changing the runtime
+
+- **ALWAYS** check which version the service really runs: write it to the log at startup. The shell, a version
+  manager, a service definition or a virtual environment may still point to the old one.
+- **NEVER** let unattended updates change the major version of a runtime (for Python and PHP: the minor
+  version). Test the change with the application first, then roll it out.
+- **ALWAYS** reinstall native modules (compiled extensions) for the new runtime, and load them once before
+  the service starts. They may fail without stopping the application (all tested):
+
+| Runtime | What happens to modules built for the old version | What to do |
+| --- | --- | --- |
+| Node.js | Loading fails. `npm install` reports "up to date" and leaves the old file in place | `npm ci`, or `npm rebuild`; with blocked install scripts, `npm rebuild <package>` for each module you approved (Section 4) |
+| Python | Import error — or a package silently uses its slower Python code. `python -m venv --upgrade` with a new minor version leaves `python` pointing to the old one | Create a new virtual environment and install from the lock file |
+| PHP | PHP starts without the extension: a warning in the log, exit code 0, and `php-fpm -t` succeeds. If the extension protects something, the protection is gone | Let Composer check the extensions (below) |
+
+- Modules with a stable interface (Node-API, `abi3` wheels for Python) keep working.
+- PHP: **ALWAYS** declare each required extension in `composer.json` and set `platform-check` to `true` — by
+  default, Composer checks only the PHP version at startup. **NEVER** install with `--ignore-platform-reqs`:
+  Composer then writes no check at all (tested). If only the build stage lacks an extension, name it under
+  `config.platform` — the check at startup stays active (tested).
+
+```jsonc
+// ✅ DO — composer.json: the application stops when an extension is missing
+{
+  "require": {
+    "php": ">=8.4",
+    "ext-sodium": "*",
+    "ext-mbstring": "*"
+  },
+  "config": {
+    "platform-check": true
+  }
+}
+```
+
 ---
 
 ## 6. CONTAINER BASE IMAGE SECURITY
@@ -481,7 +575,8 @@ curl -fsSL https://packages.example.com/example.repo | sudo tee /etc/yum.repos.d
 - **ALWAYS** use minimal base images — prefer `distroless`, `alpine`, or official slim variants.
 - **NEVER** use `latest` as a base image tag — always pin to a specific digest.
 - **ALWAYS** scan base images for CVEs before use and on a scheduled basis.
-- **ALWAYS** rebuild images regularly to pick up base image security patches.
+- **ALWAYS** rebuild images regularly to pick up base image security patches — and check that the tag is still
+  being rebuilt (Section 5.2): otherwise your rebuild gets the same old base image again.
 - **NEVER** run application processes as root inside containers — CWE-250.
 - **ALWAYS** use multi-stage builds to exclude build tools and dev dependencies from production images.
 - **NEVER** install unnecessary packages in production images.
@@ -491,7 +586,7 @@ curl -fsSL https://packages.example.com/example.repo | sudo tee /etc/yum.repos.d
 
 ```dockerfile
 # ✅ DO — multi-stage build, non-root user, pinned digest, minimal image
-FROM node:22.3.0-alpine3.19@sha256:abc123... AS builder
+FROM node:24.24.0-alpine3.25@sha256:abc123... AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --ignore-scripts
@@ -499,7 +594,7 @@ COPY . .
 RUN npm run build
 RUN npm prune --omit=dev   # the production stage copies runtime dependencies only
 
-FROM node:22.3.0-alpine3.19@sha256:abc123... AS production
+FROM node:24.24.0-alpine3.25@sha256:abc123... AS production
 WORKDIR /app
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=builder --chown=appuser:appgroup /app/dist ./dist
@@ -689,6 +784,8 @@ mvn org.codehaus.mojo:license-maven-plugin:2.10.0:add-third-party \
 - AI may suggest `latest` as a Docker base image tag — **always** pin to a specific digest.
 - AI may suggest running containers as root — **always** add a non-root user.
 - AI may suggest packages that are unmaintained or have known CVEs — **always** verify before adding.
+- AI often suggests runtime and image versions from its training data — **always** check that they are still
+  maintained (Section 5.2).
 - AI may suggest CDN-hosted scripts without SRI — **always** add `integrity` and `crossorigin` attributes.
 - AI may suggest floating version ranges (`^`, `~`, `*`) — **always** replace with exact versions.
 - AI may suggest a library function whose actual behaviour differs from its name — **always**
@@ -716,6 +813,8 @@ mvn org.codehaus.mojo:license-maven-plugin:2.10.0:add-third-party \
 | CDN assets without Subresource Integrity | Undetected CDN compromise |
 | GitHub Actions pinned to tags instead of commit SHA | Tag can be overwritten — supply chain attack |
 | `latest` Docker base image tag | Unpredictable — may introduce vulnerabilities |
+| Runtime or base image that nobody maintains any more | No fixes, and no update reports it |
+| `composer install --ignore-platform-reqs` | Removes the startup check for PHP version and extensions |
 | Running containers as root | Privilege escalation on container escape (CWE-250) |
 | GPL / AGPL dependencies in proprietary products without legal review | License compliance violation |
 | Ignoring Dependabot / Renovate security PRs | Known vulnerabilities left unpatched |

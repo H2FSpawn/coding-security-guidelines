@@ -6,13 +6,14 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when Python code is in scope.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Section 1); 2026-12-25 (vulnerability scan in Section 12)
+> Last reviewed: 2026-12-25 (Section 1, vulnerability scan in Section 12)
 
 ---
 
 ## 1. GENERAL RULES
 
-- **ALWAYS** use a supported Python version — never run end-of-life releases in production.
+- **ALWAYS** use a supported Python version — never run end-of-life releases in production. Who maintains
+  your copy, and until when: `dependency-security.md` Section 5.2; changing the version: Section 5.3.
 - **ALWAYS** use virtual environments (`venv` or `poetry`) to isolate dependencies.
 - **NEVER** use `eval()`, `exec()`, or `compile()` with dynamic or user-controlled input — CWE-95 (Code Injection).
 - **NEVER** use `__import__()` with user-controlled strings.

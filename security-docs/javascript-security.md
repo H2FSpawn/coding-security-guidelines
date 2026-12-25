@@ -6,7 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when JavaScript or Node.js code is in scope.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Sections 3, 12 and 13 only)
+> Last reviewed: 2026-12-23 (Sections 3, 12 and 13 only); 2026-12-25 (Node.js version in Section 1)
 
 ---
 
@@ -17,6 +17,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **NEVER** use `document.write()` — XSS risk (CWE-79).
 - **NEVER** populate `innerHTML` with unsanitized data — use `textContent` or `DOMPurify` instead.
 - **NEVER** use `with()` — creates uncontrolled scope.
+- Node.js: use an LTS version that still receives security fixes (`typescript-security.md` Section 1,
+  `dependency-security.md` Section 5.2).
 
 ```javascript
 // ✅ DO

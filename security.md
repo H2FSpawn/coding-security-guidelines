@@ -269,7 +269,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | `security-docs/network-security.md` | Configuring TLS, firewalls, VPNs, proxies, file shares (SMB/NFS), or network communication |
 | `security-docs/infrastructure-security.md` | Writing IaC, Docker, Kubernetes, or CI/CD configuration |
 | `security-docs/source-hosting-security.md` | Setting up or reviewing an organisation, group or repository on a source code hosting platform (GitHub, GitLab, Azure DevOps, Bitbucket, self-hosted forge): members, 2FA/SSO, branch and tag protection, CI/CD platform settings, apps, tokens and deploy keys, audit log |
-| `security-docs/dependency-security.md` | Adding, updating, or auditing dependencies or packages |
+| `security-docs/dependency-security.md` | Adding, updating, or auditing dependencies or packages; choosing or upgrading a runtime version (Node.js, Python, PHP, Java, .NET) |
 | `security-docs/yaml-security.md` | Writing or parsing any `.yaml` or `.yml` file |
 | `security-docs/blockchain-security.md` | Handling wallet addresses, blockchain RPC/indexer or price APIs, token or DeFi data, crypto keys, seed phrases, or transaction signing |
 | `security-docs/cryptography-security.md` | Encrypting, signing, hashing or deriving keys; choosing algorithms or key lengths; TLS configuration; post-quantum migration |

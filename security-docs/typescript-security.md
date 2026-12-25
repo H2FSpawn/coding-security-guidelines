@@ -6,7 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when TypeScript or Node.js code is in scope.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Section 5 only)
+> Last reviewed: 2026-12-23 (Section 5 only); 2026-12-25 (Node.js version in Section 1)
 
 ---
 
@@ -16,7 +16,9 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **NEVER** use `any` for security-relevant data — use `unknown` and narrow the type explicitly.
 - **NEVER** use `eval()`, `new Function()`, or `vm.runInNewContext()` with dynamic or user-controlled input — CWE-95.
 - Run **`npm audit`** and **ESLint** with security plugins as mandatory steps in every CI/CD pipeline.
-- Use **Node.js LTS** versions only — never run end-of-life releases in production.
+- Use **Node.js LTS** versions that still receive security fixes. "LTS" alone is not enough: Node.js 20 was
+  an LTS version and ended in April 2026. Who maintains your copy, and until when: `dependency-security.md`
+  Section 5.2; changing the version: Section 5.3.
 - Always use `npm ci` in CI environments — never `npm install` — to enforce lockfile integrity.
 
 ```jsonc
