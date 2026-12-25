@@ -662,8 +662,10 @@ unknown names answers many times faster — and shows anyone which accounts exis
 - **ALWAYS** compute exactly one password hash per failed login, with the function and parameters of the real
   hashes — also when the account does not exist, has no password (single sign-on, passkey), is locked or not
   yet confirmed.
-- **NEVER** paste a ready-made dummy hash into the code: it keeps its old parameters when yours change, or when
-  a runtime update raises the default. PHP 8.4 did so for bcrypt: cost 12 instead of 10, four times the work.
+- **NEVER** write a dummy hash into the code as text. Some libraries reject an invalid one at once, without
+  computing anything (tested with bcryptjs 3.0.3: 0.02 ms instead of 213 ms). A valid one keeps its old
+  parameters when yours change, or when a runtime update raises the default: PHP 8.4 did so for bcrypt, cost 12
+  instead of 10, four times the work. Hash the entered password instead, or create the dummy at startup.
 - Stored hashes with older parameters take a different time until a login renews them (Section 2). **ALWAYS**
   set a deadline after a change of parameters: then delete the remaining old hashes and let these users set a
   new password through the reset process. Or answer failed logins only after a fixed minimum time that is
@@ -681,8 +683,9 @@ unknown names answers many times faster — and shows anyone which accounts exis
   framework does. Django and Spring Security compute a hash for unknown names. Laravel answers failed logins
   after 200 ms at the earliest; raise `auth.timebox_duration` if your hash takes longer. ASP.NET Core Identity
   does neither (example below, tested with .NET 11).
-- **ALWAYS** test it by counting the hashes. Measured times are too noisy for a pipeline; compare them by hand
-  after a change of parameters or runtime.
+- **ALWAYS** test it, also after a change of parameters or runtime: compare the median time of several failed
+  logins with a wide threshold. Skipped work and other parameters show as a factor, not as a few percent, so
+  this is stable enough for a pipeline.
 
 These are not theoretical cases. Django needed security updates for older parameters (CVE-2016-2513), accounts
 without a password (CVE-2024-39329), mail errors during a reset (CVE-2024-45231) and a login path that had been
@@ -714,23 +717,28 @@ def login(body: LoginRequest):
 ```
 
 ```python
-# ✅ DO — test (pytest): a wrong password never logs in and always costs exactly one hash.
-# `client` is a test client; its database holds known@ with a password and sso-only@ without one.
+# ✅ DO — test (pytest): a wrong password never logs in, and no answer is much faster or slower.
+# `client` is a test client without rate limit; its database holds known@ with a password, sso-only@ without.
+import statistics
+import time
+
 import pytest
-from argon2 import PasswordHasher
 
 
-@pytest.mark.parametrize("email", ["known@example.com", "nobody@example.com", "sso-only@example.com"])
-def test_failed_login(client, monkeypatch, email):
-    hashes = []
-    for name in ("hash", "verify"):
-        original = getattr(PasswordHasher, name)
-        monkeypatch.setattr(PasswordHasher, name, lambda *args, _do=original: hashes.append(1) or _do(*args))
+def failed_login_time(client, email: str) -> float:
+    times = []
+    for _ in range(9):
+        start = time.perf_counter()
+        response = client.post("/auth/login", json={"email": email, "password": "wrong"})
+        times.append(time.perf_counter() - start)
+        assert response.status_code == 401
+    return statistics.median(times)
 
-    response = client.post("/auth/login", json={"email": email, "password": "wrong"})
 
-    assert response.status_code == 401
-    assert len(hashes) == 1
+@pytest.mark.parametrize("email", ["nobody@example.com", "sso-only@example.com"])
+def test_login_time_reveals_no_account(client, email):
+    ratio = failed_login_time(client, email) / failed_login_time(client, "known@example.com")
+    assert 0.5 < ratio < 2
 ```
 
 ```csharp
