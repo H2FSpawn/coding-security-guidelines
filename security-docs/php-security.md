@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when PHP code is in scope.
 > Global security rules always apply — see `security.md`. WordPress core, plugins and themes:
 > `wordpress-security.md` as well.
-> Last reviewed: 2026-12-25 (PHP versions in Section 1 and `php.ini` in Section 11 only)
+> Last reviewed: 2026-12-25 (PHP versions in Section 1, password hashes in Section 5 and `php.ini` in Section 11 only)
 
 ---
 
@@ -199,6 +199,13 @@ $token = uniqid();
 - **ALWAYS** use `password_verify()` — never compare hashes manually.
 - **NEVER** store plaintext passwords, MD5, SHA1, or unsalted hashes.
 - **NEVER** implement custom password hashing — use PHP's built-in functions.
+- **ALWAYS** pass your options to `password_needs_rehash()` as well. Without them it compares with PHP's
+  defaults: a hash with more memory counts as outdated and is replaced with a weaker one (tested).
+- **ALWAYS** compute a hash for unknown users, too: a login that skips it answers many times faster and reveals
+  which accounts exist (`auth-security.md` Section 7).
+- With bcrypt, reject passwords with a NUL byte or more than 72 bytes before looking up the account:
+  `password_hash()` throws on a NUL byte while `password_verify()` returns false, and both ignore everything
+  after byte 72 (tested with PHP 8.6).
 - Regenerate session ID after login with `session_regenerate_id(true)` — prevents session fixation.
 - Implement **account lockout** or **rate limiting** after failed login attempts.
 - Use `hash_equals()` for all security-sensitive string comparisons.
@@ -207,17 +214,28 @@ $token = uniqid();
 <?php
 declare(strict_types=1);
 
-// ✅ DO — hash with Argon2id
-$hash = password_hash($plainPassword, PASSWORD_ARGON2ID, [
-    'memory_cost' => 65536,   // 64 MB
+// ✅ DO — hash with Argon2id; one constant, so that every call uses the same options
+const HASH_OPTIONS = [
+    'memory_cost' => 65536,   // 64 MiB
     'time_cost'   => 4,
-    'threads'     => 3,
-]);
+    'threads'     => 1,       // other values work only with libargon2, not with libsodium
+];
+$hash = password_hash($plainPassword, PASSWORD_ARGON2ID, HASH_OPTIONS);
+
+// ✅ DO — same work if there is no account, or an account without a password
+function check_password(?string $storedHash, string $plainPassword): bool
+{
+    if ($storedHash === null) {
+        password_hash($plainPassword, PASSWORD_ARGON2ID, HASH_OPTIONS);
+        return false;
+    }
+    return password_verify($plainPassword, $storedHash);
+}
 
 // ✅ DO — verify and rehash if needed
-if (password_verify($plainPassword, $storedHash)) {
-    if (password_needs_rehash($storedHash, PASSWORD_ARGON2ID)) {
-        $newHash = password_hash($plainPassword, PASSWORD_ARGON2ID);
+if (check_password($user['password_hash'] ?? null, $plainPassword)) {   // $user is null if not found
+    if (password_needs_rehash($user['password_hash'], PASSWORD_ARGON2ID, HASH_OPTIONS)) {
+        $newHash = password_hash($plainPassword, PASSWORD_ARGON2ID, HASH_OPTIONS);
         // update hash in database
     }
     // ✅ DO — regenerate session ID on login (session fixation prevention)
