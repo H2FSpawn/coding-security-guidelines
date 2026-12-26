@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when PHP code is in scope.
 > Global security rules always apply — see `security.md`. WordPress core, plugins and themes:
 > `wordpress-security.md` as well.
-> Last reviewed: 2026-12-25 (PHP versions in Section 1, password hashes in Section 5 and `php.ini` in Section 11 only)
+> Last reviewed: 2026-12-26 (PHP versions in Section 1, password hashes in Section 5 and `php.ini` in Section 11 only)
 
 ---
 
@@ -545,6 +545,14 @@ $_SESSION['user_id'] = $userId;   // session fixation attack possible
   **ALWAYS** activate `php.ini-production` and add what it leaves open: `expose_php`, `session.cookie_secure`
   and, before PHP 8.6, the other session settings below. Your own file with only the error settings is not
   enough — the arguments then end up in the log.
+- **ALWAYS** read settings and secrets from the environment with `getenv()`. Both templates set
+  `variables_order = "GPCS"`, so `$_ENV` stays empty, and whether `$_SERVER` contains the variables depends on
+  the server. PHP-FPM passes no variable on by default: name each one the application needs in the pool file
+  (`env[APP_KEY] = $APP_KEY`). If a library insists on `$_ENV`, set `variables_order = "EGPCS"` in your own ini
+  file.
+- **ALWAYS** check required settings first in the bootstrap file and stop if one is missing or empty
+  (`security.md` Section 3.4). With a fallback such as `$_ENV['APP_KEY'] ?? ''` PHP gives no warning and the
+  application carries on with an empty secret (tested with PHP 8.5 and 8.6).
 - Disable dangerous functions in `php.ini` if not needed by the application. **ALWAYS** check the value PHP
   really uses (`php-fpm -i`; `php -i` for the command line, which often reads a different `php.ini`): PHP
   does not report a list it read only in part.
@@ -587,6 +595,26 @@ COPY hardening.ini $PHP_INI_DIR/conf.d/zz-hardening.ini
 # ✅ DO — pipeline check: fails if no php.ini is active, errors are shown or arguments appear in traces
 docker run --rm "$IMAGE" php -r 'exit(php_ini_loaded_file() && !ini_get("display_errors")
   && ini_get("zend.exception_ignore_args") ? 0 : 1);'
+```
+
+```php
+<?php
+declare(strict_types=1);
+
+// ✅ DO — stop when a required setting is missing or empty
+function requiredSetting(string $name): string
+{
+    $value = getenv($name);
+    if ($value === false || $value === '') {
+        throw new RuntimeException("Required setting $name is missing or empty.");
+    }
+    return $value;
+}
+
+$appKey = requiredSetting('APP_KEY');
+
+// ❌ DON'T — with both php.ini templates $_ENV is empty: the secret is '' and nobody notices
+$appKey = $_ENV['APP_KEY'] ?? '';
 ```
 
 ```php
@@ -763,6 +791,7 @@ echo "composer.lock" >> .gitignore   # non-reproducible builds, unknown vulnerab
 | Redirect to user-supplied URL | Open redirect (CWE-601) |
 | `display_errors = On` in production | Information disclosure |
 | Official PHP image without an active `php.ini` | Paths and function arguments shown to visitors (CWE-209) |
+| `$_ENV['APP_KEY'] ?? ''` or another empty fallback for a secret | Carries on without protection (CWE-636) |
 | `expose_php = On` | Version fingerprinting |
 | `allow_url_include = On` | Remote file inclusion |
 | No CSRF token on state-changing forms | CSRF (CWE-352) |
