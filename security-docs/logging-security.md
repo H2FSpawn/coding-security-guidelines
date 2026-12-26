@@ -8,7 +8,8 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > audit trails, or observability code is in scope.
 > Global security rules always apply — see `security.md`.
 > Applies to all languages, all environments, and all supported platforms
-> (AWS, Azure, GCP, on-premise, Kubernetes). Last reviewed: 2026-12-21 (Section 7.1: 2026-12-23)
+> (AWS, Azure, GCP, on-premise, Kubernetes). Last reviewed: 2026-12-21 (Section 7.1: 2026-12-23;
+> Section 5: 2026-12-25)
 
 ---
 
@@ -342,7 +343,11 @@ logger.warn(`Login failed for: ${req.body.username}`);  // log injection risk
 - **ALWAYS** ship logs to a centralized SIEM or log management platform in real time.
 - **NEVER** store security-relevant logs only on the local filesystem.
 - **ALWAYS** use a dedicated log shipping agent — do not rely on application-level log forwarding alone.
-- **ALWAYS** encrypt logs in transit (TLS) and at rest.
+- **ALWAYS** encrypt logs in transit (TLS) and at rest. Make the log shipper check the certificate **and** the
+  host name of its target. Fluent Bit checks only the certificate by default: with `tls.verify` alone, it sent
+  logs to a server whose certificate belonged to another name (tested with 5.2.1).
+- **ALWAYS** keep the log shipper up to date. It runs on every node, reads every log and processes data from
+  outside: CVE-2024-4323 and CVE-2026-61674 are critical vulnerabilities in Fluent Bit.
 - **ALWAYS** enforce log integrity — use append-only storage or cryptographic chaining.
 - **NEVER** grant application services write access to delete or modify existing log entries.
 
@@ -374,7 +379,8 @@ spec:
       serviceAccountName: fluent-bit
       containers:
         - name: fluent-bit
-          image: fluent/fluent-bit:2.2.2
+          image: fluent/fluent-bit:5.2.1
+          args: ["-c", "/fluent-bit/etc/fluent-bit.yaml"]   # the image starts with fluent-bit.conf
           volumeMounts:
             - name: varlog
               mountPath: /var/log
@@ -390,16 +396,19 @@ spec:
             name: fluent-bit-config
 ```
 
-```ini
-# ✅ DO — Fluent Bit config: ship to Loki over TLS
-[OUTPUT]
-    Name        loki
-    Match       *
-    Host        loki.internal.example.com
-    Port        3100
-    TLS         on
-    TLS.Verify  on
-    Labels      job=fluentbit, env=production
+```yaml
+# ✅ DO — fluent-bit.yaml: ship to Loki over TLS, check the certificate and the host name
+# (the older format, fluent-bit.conf, is deprecated from the end of 2026)
+pipeline:
+  outputs:
+    - name: loki
+      match: '*'
+      host: loki.internal.example.com
+      port: 3100
+      tls: on
+      tls.verify: on
+      tls.verify_hostname: on   # default: off
+      labels: job=fluentbit, env=production
 ```
 
 ---

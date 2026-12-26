@@ -9,6 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · OWASP Top 10 ·
 > Global security rules always apply — see `security.md`.
 > Applies to all environments: AWS, Azure, GCP, on-premise, Kubernetes,
 > small office and home networks, and hybrid deployments. Last reviewed: 2026-12-21 (Section 8: 2026-12-23;
+> key exchange groups in Section 2 and Section 2.1: 2026-12-25;
 > Section 5.1: 2026-12-24 — its nftables and iptables rules were tested with network namespaces, nftables 1.1.6
 > and iptables 1.8.11 with the nf_tables backend, including the sources that must be rejected; IaC scan in
 > Section 9: 2026-12-25)
@@ -33,10 +34,10 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · IEC 62443-3-3 · OWASP Top 10 ·
 
 - **ALWAYS** use TLS 1.3 where supported — fall back to TLS 1.2 only when required. BSI TR-02102-2
   (2026-01) recommends TLS 1.2 only until the end of 2031 and DHE cipher suites only until 2029.
-- **ALWAYS** enable hybrid post-quantum key exchange where server and TLS library support it: the
-  BSI-intended groups `SecP256r1MLKEM768` / `SecP384r1MLKEM1024` first, `X25519MLKEM768` for browsers,
-  classical groups as fallback (`cryptography-security.md` Section 4). Classical key exchange alone is
-  recommended by BSI only until the end of 2031.
+- **ALWAYS** enable hybrid post-quantum key exchange where server and TLS library support it: the groups
+  `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` accepted by BSI and `X25519MLKEM768` for browsers, then — after a
+  `/`, not a `:` — classical groups as fallback (`cryptography-security.md` Section 4). Classical key exchange
+  alone is recommended by BSI only until the end of 2031.
 - **ALWAYS** use certificates and signature schemes with RSA-PSS or ECDSA — BSI no longer recommends
   the PKCS#1 v1.5 schemes `rsa_pkcs1_*` (since the end of 2025). Prefer ECDSA certificates.
 - **NEVER** accept 0-RTT (early data) for anything that changes state — it is not protected against
@@ -82,8 +83,8 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     # ssl_ciphers applies to TLS 1.2 only — TLS 1.3 suites are configured separately and are all strong
     ssl_ciphers 'ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256';
-    # hybrid post-quantum groups first: BSI-intended, then browsers' X25519MLKEM768 (cryptography-security.md)
-    ssl_ecdh_curve SecP256r1MLKEM768:X25519MLKEM768:SecP384r1MLKEM1024:prime256v1:secp384r1:X25519;
+    # hybrid post-quantum groups, after the "/" classical ones for old clients (cryptography-security.md Section 4)
+    ssl_ecdh_curve SecP256r1MLKEM768:SecP384r1MLKEM1024:X25519MLKEM768/prime256v1:secp384r1:X25519;
     ssl_early_data off;   # no 0-RTT: early data can be replayed
     ssl_prefer_server_ciphers on;
     ssl_session_timeout 1d;
@@ -191,6 +192,40 @@ var handler = new HttpClientHandler
     ServerCertificateCustomValidationCallback = (_, _, _, _) => true,  // bypasses validation
     SslProtocols = SslProtocols.Ssl3 | SslProtocols.Tls,              // broken protocols
 };
+```
+
+### 2.1 Clients that do not check the certificate by default
+
+A client has to check two things: that a trusted CA issued the certificate, and that it was issued for the
+host the client connects to. Some check only the first or neither until you configure it, and nothing tells
+you. Anyone on the network path can then read and change the connection (CWE-295, CWE-297).
+
+| Client | Checks by default | Full check |
+| --- | --- | --- |
+| nginx as a proxy to an HTTPS backend | Nothing | `proxy_ssl_verify on;` with `proxy_ssl_trusted_certificate` |
+| Python `smtplib`, `imaplib`, `poplib`, `ftplib` | Nothing | `context=ssl.create_default_context()` (`python-security.md` Section 10) |
+| Fluent Bit outputs | The CA, not the host name | `tls.verify_hostname: on` (`logging-security.md` Section 5) |
+| PostgreSQL clients (libpq) | Nothing | `sslmode=verify-full`; other databases: `sql-security.md` Section 10 |
+
+- **ALWAYS** prove that the check works: point the client to `wrong.host.badssl.com` (trusted CA, other host
+  name) and to `self-signed.badssl.com`, with test data only. Both connections must fail, and one to a server
+  with a correct certificate must succeed. That is how the first three rows were tested (nginx 1.31.11,
+  Python 3.14 and 3.15, Fluent Bit 5.2.1); the last one follows the PostgreSQL documentation.
+
+```nginx
+# ✅ DO — Nginx: check the certificate of the backend
+location / {
+    proxy_pass https://backend.internal.example.com;
+    proxy_ssl_server_name on;                 # send the host name (SNI)
+    proxy_ssl_verify on;                      # default: off
+    proxy_ssl_trusted_certificate /etc/nginx/ca/internal-ca.crt;
+    proxy_ssl_verify_depth 2;                 # the default 1 rejects chains with two intermediate CAs
+}
+
+# ❌ DON'T — encrypted, but any certificate is accepted
+location / {
+    proxy_pass https://backend.internal.example.com;
+}
 ```
 
 ---
