@@ -100,6 +100,9 @@ developer's own permissions. These rules always apply; details are in `security-
 - **Missing configuration is a failure, too:** a check that depends on configuration (a secret, a policy,
   an allowlist) denies when that configuration is missing or empty — leaving it out never means "allow
   all". Validate required security settings at startup and refuse to start without them.
+- **A missing or unknown environment name counts as production:** open debug output, introspection or
+  relaxed checks only for the exact development value (`== "development"`), never for everything that is
+  not production (`!= "production"`).
 
 ### 3.5 Cryptography
 

@@ -385,6 +385,8 @@ const token = Math.random().toString(36); // not cryptographically secure
 
 - **NEVER** expose stack traces, internal paths, or configuration details in API responses.
 - Use generic error messages externally — log details internally with a structured logger.
+- **ALWAYS** run deployments with `NODE_ENV=production` and register the error handler last — reasons and
+  startup check in `javascript-security.md` Section 7.
 - **NEVER** log passwords, tokens, PII, or secrets.
 - Use **`pino`** or **`winston`** for structured logging — never `console.log` in production.
 - Log all security-relevant events: auth failures, authorization denials, validation errors.

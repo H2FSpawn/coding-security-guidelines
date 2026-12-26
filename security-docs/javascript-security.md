@@ -6,7 +6,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 
 > This file is loaded by `security.md` when JavaScript or Node.js code is in scope.
 > Global security rules always apply — see `security.md`.
-> Last reviewed: 2026-12-23 (Sections 3, 12 and 13 only)
+> Last reviewed: 2026-12-23 (Sections 3, 12 and 13 only); 2026-12-25 (Section 7, Node.js version in Section 1)
 
 ---
 
@@ -202,15 +202,29 @@ obj[userControlledKey] = value; // without validation
 ## 7. ERROR HANDLING & LOGGING
 
 - **NEVER** return stack traces, internal paths, or configuration details to the client.
+- **ALWAYS** run every deployment with `NODE_ENV=production`, staging included, and refuse to start with an
+  unknown value. Express sends the stack trace to the client for every other value, also when the variable
+  is missing, empty or misspelled (tested with Express 5.3.0), and other libraries fall back to development
+  settings in the same way. The official Node.js container images do not set it. Put the name of the stage
+  into a variable of its own.
+- **ALWAYS** register the error handler last. Express does not call it for errors of routes registered after
+  it: the built-in handler answers them.
 - Send generic error messages externally — log details internally.
 - **NEVER** write passwords, tokens, or PII to logs.
 - Use structured logging with **`winston`** or **`pino`**.
 - Log all security-relevant events (auth failures, access denials, unexpected input).
 
 ```javascript
-// ✅ DO
+// ✅ DO — at startup: stop instead of running in development mode unnoticed
+const ENVIRONMENTS = ["production", "development", "test"];
+if (!ENVIRONMENTS.includes(process.env.NODE_ENV)) {
+  throw new Error("NODE_ENV must be production, development or test");
+}
+
+// ✅ DO — after all routes and other middleware
 app.use((err, req, res, next) => {
   logger.error({ err, requestId: req.id }); // internal
+  if (res.headersSent) return next(err); // response already started: Express closes the connection
   res.status(500).json({ message: "An internal error occurred." }); // generic externally
 });
 
@@ -347,6 +361,7 @@ const data = require("node-serialize").unserialize(userInput);
 | Unverified AI-suggested npm packages                 | Slopsquatting / typosquatting    |
 | Storing passwords in plaintext                       | Credential exposure              |
 | Sending stack traces to the client                   | Information Disclosure (CWE-209) |
+| Running a deployment without `NODE_ENV=production`   | Libraries fall back to debugging |
 
 ---
 
