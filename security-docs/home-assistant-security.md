@@ -371,7 +371,7 @@ recorder:
 - AI models invent integration names, platforms and configuration keys — validate every change with
   the configuration check before restarting.
 - **ALWAYS** expose only the entities an assistant needs; **NEVER** expose locks, alarm panels, garage
-  doors or security cameras to a voice or LLM assistant without confirmation (excessive agency, OWASP LLM06).
+  doors or security cameras to a voice or LLM assistant without confirmation (excessive agency, OWASP LLM03:2026).
 - **NEVER** paste `secrets.yaml`, tokens or backups into an AI tool.
 
 ---

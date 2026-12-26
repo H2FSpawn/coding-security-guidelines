@@ -205,7 +205,7 @@ developer's own permissions. These rules always apply; details are in `security-
 | **Privacy by Design** | All data processing features |
 | **EU AI Act** | Risk classification for all AI/GenAI components |
 | **OWASP Top 10:2025** | Web application risk categories, including A03 Software Supply Chain Failures and A10 Mishandling of Exceptional Conditions |
-| **OWASP Top 10 for LLM / Agentic Applications** | Risks of LLM features and autonomous agents (LLM01–LLM10, ASI01–ASI10) |
+| **OWASP Top 10 for LLM / Agentic Applications** (2026 editions) | Risks of LLM features and autonomous agents (LLM01–LLM10, ASI01–ASI10) |
 | **CRA** | All software products with digital elements |
 | **NIS2** | Critical infrastructure cybersecurity obligations |
 | **GDPR** | All personal data processing |
