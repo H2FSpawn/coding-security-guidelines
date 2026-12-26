@@ -47,6 +47,7 @@ coding-security-guidelines/
     ├── sql-security.md
     ├── logging-security.md
     ├── network-security.md
+    ├── collaboration-platform-security.md
     ├── infrastructure-security.md
     ├── source-hosting-security.md
     ├── dependency-security.md

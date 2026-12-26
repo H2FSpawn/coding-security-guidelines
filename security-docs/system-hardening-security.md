@@ -13,7 +13,7 @@ Aligned with: IEC 62443-3-3 · IEC 62443-4-2 · CRA · NIS2 · BSI Grundschutz++
 > manifests: `yaml-security.md`.
 > This file describes **how** to use existing, maintained baselines. It does not contain or replace
 > their settings — always work from the current version published by their maintainer.
-> Last reviewed: 2026-12-21 (Sections 2, 5 and 7: 2026-12-23)
+> Last reviewed: 2026-12-21 (Section 2: 2026-12-25; Sections 5 and 7: 2026-12-23)
 
 ---
 
@@ -43,6 +43,7 @@ stay with it. The list gives orientation only — check the publisher's site for
 | CIS Benchmarks | Center for Internet Security | Operating systems, browsers, databases, containers, Kubernetes, cloud accounts, network devices | Profiles Level 1 (broadly applicable) and Level 2 (stricter, may affect function); free PDFs for non-commercial use |
 | BSI recommendations | German Federal Office for Information Security (BSI) | Grundschutz++ requirements in the machine-readable *Stand der Technik Bibliothek* (successor of the IT-Grundschutz modules); detailed configuration recommendations for some platforms (e.g., SiSyPHuS for Windows) | Fits organisations working with Grundschutz++ or, during the transition, IT-Grundschutz; the catalogues are updated continuously — record the date of the version you use |
 | DISA STIGs | US Defense Information Systems Agency | Operating systems, applications, network devices | Very detailed; written for US government systems |
+| SCuBA Secure Configuration Baselines | US Cybersecurity and Infrastructure Security Agency (CISA) | Microsoft 365, Google Workspace | Public domain (CC0); written for US authorities; automatic check with ScubaGear and ScubaGoggles (`collaboration-platform-security.md` Section 8) |
 | Vendor security baselines | Platform vendors (e.g., operating system and cloud vendors) | Their own products | Often shipped as ready-made policies for the vendor's management tools |
 
 - **ALWAYS** respect the license of the baseline. CIS Benchmarks are published under CC BY-NC-SA 4.0
