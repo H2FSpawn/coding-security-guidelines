@@ -7,7 +7,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > This file is loaded by `security.md` when PHP code is in scope.
 > Global security rules always apply — see `security.md`. WordPress core, plugins and themes:
 > `wordpress-security.md` as well.
-> Last reviewed: 2026-12-25 (rules on PHP versions in Section 1 only)
+> Last reviewed: 2026-12-25 (PHP versions in Section 1, password hashes in Section 5 and `php.ini` in Section 11 only)
 
 ---
 
@@ -199,6 +199,13 @@ $token = uniqid();
 - **ALWAYS** use `password_verify()` — never compare hashes manually.
 - **NEVER** store plaintext passwords, MD5, SHA1, or unsalted hashes.
 - **NEVER** implement custom password hashing — use PHP's built-in functions.
+- **ALWAYS** pass your options to `password_needs_rehash()` as well. Without them it compares with PHP's
+  defaults: a hash with more memory counts as outdated and is replaced with a weaker one (tested).
+- **ALWAYS** compute a hash for unknown users, too: a login that skips it answers many times faster and reveals
+  which accounts exist (`auth-security.md` Section 7).
+- With bcrypt, reject passwords with a NUL byte or more than 72 bytes before looking up the account:
+  `password_hash()` throws on a NUL byte while `password_verify()` returns false, and both ignore everything
+  after byte 72 (tested with PHP 8.6).
 - Regenerate session ID after login with `session_regenerate_id(true)` — prevents session fixation.
 - Implement **account lockout** or **rate limiting** after failed login attempts.
 - Use `hash_equals()` for all security-sensitive string comparisons.
@@ -207,17 +214,28 @@ $token = uniqid();
 <?php
 declare(strict_types=1);
 
-// ✅ DO — hash with Argon2id
-$hash = password_hash($plainPassword, PASSWORD_ARGON2ID, [
-    'memory_cost' => 65536,   // 64 MB
+// ✅ DO — hash with Argon2id; one constant, so that every call uses the same options
+const HASH_OPTIONS = [
+    'memory_cost' => 65536,   // 64 MiB
     'time_cost'   => 4,
-    'threads'     => 3,
-]);
+    'threads'     => 1,       // other values work only with libargon2, not with libsodium
+];
+$hash = password_hash($plainPassword, PASSWORD_ARGON2ID, HASH_OPTIONS);
+
+// ✅ DO — same work if there is no account, or an account without a password
+function check_password(?string $storedHash, string $plainPassword): bool
+{
+    if ($storedHash === null) {
+        password_hash($plainPassword, PASSWORD_ARGON2ID, HASH_OPTIONS);
+        return false;
+    }
+    return password_verify($plainPassword, $storedHash);
+}
 
 // ✅ DO — verify and rehash if needed
-if (password_verify($plainPassword, $storedHash)) {
-    if (password_needs_rehash($storedHash, PASSWORD_ARGON2ID)) {
-        $newHash = password_hash($plainPassword, PASSWORD_ARGON2ID);
+if (check_password($user['password_hash'] ?? null, $plainPassword)) {   // $user is null if not found
+    if (password_needs_rehash($user['password_hash'], PASSWORD_ARGON2ID, HASH_OPTIONS)) {
+        $newHash = password_hash($plainPassword, PASSWORD_ARGON2ID, HASH_OPTIONS);
         // update hash in database
     }
     // ✅ DO — regenerate session ID on login (session fixation prevention)
@@ -521,7 +539,19 @@ $_SESSION['user_id'] = $userId;   // session fixation attack possible
 - Set all security headers on every response — use middleware or a single bootstrap file.
 - **NEVER** expose PHP version (`expose_php = Off`).
 - **NEVER** display errors in production (`display_errors = Off`, `log_errors = On`).
-- Disable dangerous functions in `php.ini` if not needed by the application.
+- **ALWAYS** keep function arguments out of stack traces (`zend.exception_ignore_args = On`). By default PHP
+  prints up to 15 characters of every string argument: an exception inside a login function puts the password
+  into the page or the log. **ALWAYS** mark parameters that carry secrets with `#[\SensitiveParameter]`
+  (PHP 8.2+) as well — it also protects where arguments are switched on, e.g., for error tracking.
+- **NEVER** run an official PHP container image without activating a `php.ini`: the images contain only the
+  templates `php.ini-development` and `php.ini-production`. Without an active file PHP uses built-in defaults
+  that show errors with file paths and function arguments to every visitor and log nothing (CWE-209).
+  **ALWAYS** activate `php.ini-production` and add what it leaves open: `expose_php`, `session.cookie_secure`
+  and, before PHP 8.6, the other session settings below. Your own file with only the error settings is not
+  enough — the arguments then end up in the log.
+- Disable dangerous functions in `php.ini` if not needed by the application. **ALWAYS** check the value PHP
+  really uses (`php-fpm -i`; `php -i` for the command line, which often reads a different `php.ini`): PHP
+  does not report a list it read only in part.
 
 ```ini
 ; ✅ DO — php.ini production hardening
@@ -529,7 +559,8 @@ expose_php             = Off
 display_errors         = Off
 display_startup_errors = Off
 log_errors             = On
-error_log              = /var/log/php/error.log
+error_log              = /var/log/php/error.log   ; containers: leave unset, errors go to the container log
+zend.exception_ignore_args = On
 
 allow_url_fopen        = Off
 allow_url_include      = Off
@@ -540,14 +571,26 @@ session.cookie_samesite = Strict
 session.use_strict_mode = On
 session.use_only_cookies = On
 
-; Disable dangerous functions (tailor to your application)
-disable_functions = exec,passthru,shell_exec,system,proc_open,popen,\
-                    curl_exec,curl_multi_exec,parse_ini_file,show_source
+; Disable dangerous functions (tailor to your application). Keep the list on one line: PHP has no line
+; continuation here and silently ignores the second line, so its functions stay callable.
+disable_functions = exec,passthru,shell_exec,system,proc_open,popen,curl_exec,curl_multi_exec,parse_ini_file,show_source
 
 upload_max_filesize = 10M
 post_max_size       = 12M
 max_execution_time  = 30
 memory_limit        = 128M
+```
+
+```dockerfile
+# ✅ DO — based on an official PHP image: production settings first, then what they leave open
+RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+COPY hardening.ini $PHP_INI_DIR/conf.d/zz-hardening.ini
+```
+
+```bash
+# ✅ DO — pipeline check: fails if no php.ini is active, errors are shown or arguments appear in traces
+docker run --rm "$IMAGE" php -r 'exit(php_ini_loaded_file() && !ini_get("display_errors")
+  && ini_get("zend.exception_ignore_args") ? 0 : 1);'
 ```
 
 ```php
@@ -723,6 +766,7 @@ echo "composer.lock" >> .gitignore   # non-reproducible builds, unknown vulnerab
 | Use original upload filename | Path traversal / overwrite (CWE-22) |
 | Redirect to user-supplied URL | Open redirect (CWE-601) |
 | `display_errors = On` in production | Information disclosure |
+| Official PHP image without an active `php.ini` | Paths and function arguments shown to visitors (CWE-209) |
 | `expose_php = On` | Version fingerprinting |
 | `allow_url_include = On` | Remote file inclusion |
 | No CSRF token on state-changing forms | CSRF (CWE-352) |

@@ -8,7 +8,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > package installation, supply chain security, or third-party library
 > usage is in scope.
 > Global security rules always apply — see `security.md`. Last reviewed: 2026-12-21 (Section 5.1: 2026-12-23;
-> Cargo in Sections 2 and 4.2: 2026-12-24; Sections 3 and 8: 2026-12-25)
+> Cargo in Sections 2 and 4.2: 2026-12-24; Sections 3 and 8, image configuration in Section 6: 2026-12-25)
 > Applies to all package ecosystems: npm, pip, NuGet, Composer, Maven,
 > Gradle, Go modules, Cargo, and RubyGems.
 
@@ -485,6 +485,9 @@ curl -fsSL https://packages.example.com/example.repo | sudo tee /etc/yum.repos.d
 - **NEVER** run application processes as root inside containers — CWE-250.
 - **ALWAYS** use multi-stage builds to exclude build tools and dev dependencies from production images.
 - **NEVER** install unnecessary packages in production images.
+- **ALWAYS** check which runtime configuration an image activates — official images are set up to start
+  without configuration, not for production. The official PHP images, for example, show errors to visitors
+  until you activate a `php.ini` (`php-security.md` Section 11).
 
 ```dockerfile
 # ✅ DO — multi-stage build, non-root user, pinned digest, minimal image
