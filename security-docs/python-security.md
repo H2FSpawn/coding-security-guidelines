@@ -316,7 +316,8 @@ try:
     ph.verify(hashed, provided_password)
 except VerifyMismatchError:
     reject_login()
-# bcrypt remains acceptable for existing systems — note that it only uses the first 72 bytes.
+# bcrypt remains acceptable for existing systems. It reads at most 72 bytes: check the length first, since
+# version 5.0 raises ValueError for longer passwords (older versions silently ignored the rest).
 
 # ✅ DO — JWT with PyJWT, algorithm fixed on both sides
 from datetime import UTC, datetime, timedelta
