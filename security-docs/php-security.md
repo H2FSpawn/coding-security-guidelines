@@ -16,19 +16,15 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 - **ALWAYS** use a PHP version that still receives security fixes — never an end-of-life version.
   php.net lists the end of security support for each supported version
   ([Supported Versions](https://www.php.net/supported-versions.php)); plan the upgrade before that date.
-- PHP from the distribution's own repositories follows the distribution's support period for that package
-  instead: the distribution backports fixes, often for longer than php.net. The period can also be shorter
-  than that of the distribution release, and even shorter than on php.net. **ALWAYS** look up the package
-  itself in the distribution's lifecycle documentation, including the repository section it comes from.
-- Distributions rate vulnerabilities themselves: fixes for minor ones may come late or not at all, and the
-  PHP version number does not show backported fixes. Look up single vulnerabilities in the distribution's
-  security tracker.
+- PHP from a distribution, a third-party repository or a container image has an end date of its own, which can
+  be later or earlier than on php.net. **ALWAYS** find out who maintains the copy you run, and until when —
+  `dependency-security.md` Section 5.2.
 - The distribution maintains PHP itself, not your Composer packages — a fix for one of them may need a newer
   PHP. For PHP 8.1, a widely used framework had no version left without known vulnerabilities, for PHP 8.2
   it had one (tested). **ALWAYS** upgrade PHP when the fix for a package requires it, even if the
   distribution still supports the old version.
-- A third-party repository with newer PHP versions is a new package source — check it as described in
-  `dependency-security.md` Section 5.1 before adding it.
+- After a change of the PHP version, PHP starts even if an extension no longer fits: only a warning in the
+  log. **ALWAYS** let Composer check the extensions at startup — `dependency-security.md` Section 5.3.
 - **ALWAYS** validate and sanitize **all** user input — `$_GET`, `$_POST`, `$_COOKIE`, `$_SERVER`, `$_FILES`.
 - **NEVER** trust user input — treat every external value as hostile.
 - **ALWAYS** escape output context-appropriately — HTML, JS, SQL, shell, URL each require different escaping.
