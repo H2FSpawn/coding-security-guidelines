@@ -9,7 +9,7 @@ Aligned with: IEC 62443-4-1 · IEC 62443-4-2 · OWASP Top 10 · CWE Top 25
 > Global security rules always apply — see `security.md`.
 > Applies to all languages and all supported frameworks
 > (Express, FastAPI, ASP.NET Core, Laravel, Spring Boot, etc.).
-> Last reviewed: 2026-12-25 (Sections 1, 2 and 7 only)
+> Last reviewed: 2026-12-26 (Sections 1, 2 and 7 only)
 
 ---
 
@@ -684,8 +684,12 @@ unknown names answers many times faster — and shows anyone which accounts exis
   after 200 ms at the earliest; raise `auth.timebox_duration` if your hash takes longer. ASP.NET Core Identity
   does neither (example below, tested with .NET 11).
 - **ALWAYS** test it, also after a change of parameters or runtime: compare the median time of several failed
-  logins with a wide threshold. Skipped work and other parameters show as a factor, not as a few percent, so
-  this is stable enough for a pipeline.
+  logins, and take turns between the accounts, so that other load on the machine slows all of them alike. Then
+  the limits 0.7 and 1.4 are stable enough for a pipeline. **NEVER** widen them to 0.5 and 2: one bcrypt cost
+  step more or less is exactly a factor of two and passes unnoticed most of the time.
+- **ALWAYS** start the server under test as a process of its own if the hash blocks the main thread (bcryptjs).
+  In the process of the test, an answer sent before the hash is ready — a forgotten `await` — looks just as slow
+  as a correct one (tested with bcryptjs 3.0.3: ratio 0.96 in the same process, 0.32 in a separate one).
 
 These are not theoretical cases. Django needed security updates for older parameters (CVE-2016-2513), accounts
 without a password (CVE-2024-39329), mail errors during a reset (CVE-2024-45231) and a login path that had been
@@ -717,7 +721,7 @@ def login(body: LoginRequest):
 ```
 
 ```python
-# ✅ DO — test (pytest): a wrong password never logs in, and no answer is much faster or slower.
+# ✅ DO — test (pytest): a wrong password never logs in, and no answer is clearly faster or slower.
 # `client` is a test client without rate limit; its database holds known@ with a password, sso-only@ without.
 import statistics
 import time
@@ -726,19 +730,21 @@ import pytest
 
 
 def failed_login_time(client, email: str) -> float:
-    times = []
-    for _ in range(9):
-        start = time.perf_counter()
-        response = client.post("/auth/login", json={"email": email, "password": "wrong"})
-        times.append(time.perf_counter() - start)
-        assert response.status_code == 401
-    return statistics.median(times)
+    start = time.perf_counter()
+    response = client.post("/auth/login", json={"email": email, "password": "wrong"})
+    duration = time.perf_counter() - start
+    assert response.status_code == 401
+    return duration
 
 
 @pytest.mark.parametrize("email", ["nobody@example.com", "sso-only@example.com"])
 def test_login_time_reveals_no_account(client, email):
-    ratio = failed_login_time(client, email) / failed_login_time(client, "known@example.com")
-    assert 0.5 < ratio < 2
+    times, known_times = [], []
+    for _ in range(9):  # take turns: other load on the machine then slows both alike
+        times.append(failed_login_time(client, email))
+        known_times.append(failed_login_time(client, "known@example.com"))
+    ratio = statistics.median(times) / statistics.median(known_times)
+    assert 0.7 < ratio < 1.4  # half or twice the work must fail
 ```
 
 ```csharp
